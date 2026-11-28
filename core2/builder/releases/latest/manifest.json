@@ -2,13 +2,13 @@
   "schema": 1,
   "device": "core2",
   "kind": "builder",
-  "revision": 1,
-  "version": "0.15b",
+  "revision": 2,
+  "version": "0.15c",
   "files": [
     {
       "name": "core_payload.py",
       "bytes": 6818,
-      "sha256": "b2a26b1d0d91b00609186d050a09aeea819a4ac78ba332b04361a88b0c9c2255"
+      "sha256": "7eb3ca34f7fd783d2a74277cf1316a02e0e8b109006d139de575f01d06bf5c43"
     },
     {
       "name": "wifi_v15.py",
