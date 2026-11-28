@@ -2,7 +2,7 @@
   "device": "cardputer_v1_1",
   "schema": 1,
   "kind": "libraries",
-  "revision": 16,
+  "revision": 17,
   "libraries": [
     {
       "name": "m5lib_test",
@@ -111,10 +111,10 @@
     },
     {
       "name": "m5lib_launcher_backup",
-      "version": "0.1",
+      "version": "0.2",
       "path": "libraries/modules/m5lib_launcher_backup.py",
-      "bytes": 3766,
-      "sha256": "cf86ea6f19ec5a7dbf0834dd96cfc7d2e7fbe24e168a57f876da8de96e9b853d"
+      "bytes": 6327,
+      "sha256": "bb21a3146c5a694edc58acef7bedfc534375c9b01ca3223ee0e62c634fa09eea"
     }
   ]
 }
