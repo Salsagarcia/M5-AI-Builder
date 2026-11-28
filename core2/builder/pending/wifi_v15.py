@@ -137,3 +137,58 @@ def menu():
             save([[s,p]]+[v for v in a if v[0]!=s]); choose('Conectado: '+w.ifconfig()[0],[])
         else:
             screen('Fallo. Recuperando red guardada...'); auto(); choose('No se pudo conectar',[])
+
+def remote_test():
+    import espnow, binascii
+    w=wlan()
+    if not w.isconnected():
+        choose('Conecta WiFi primero',[]); return
+    e=None
+    try:
+        key=os.urandom(16)
+        mac=binascii.hexlify(w.config('mac')).decode()
+        ch=w.config('channel')
+        e=espnow.ESPNow(); e.active(True)
+        e.set_pmk(os.urandom(16))
+        screen('RKB2 - SOLO TEXTO DE PRUEBA')
+        text('MAC: '+mac,8,35)
+        text('Canal: '+str(ch),8,55)
+        text('Clave: '+binascii.hexlify(key).decode(),8,75)
+        text('A: autorizar MAC del Cardputer',8,100)
+        # Peer MAC is entered locally; no unencrypted discovery.
+        peerhex=keyboard('MAC Cardputer (12 hex)',False)
+        if peerhex is None: return
+        peer=binascii.unhexlify(peerhex)
+        if len(peer)!=6: raise ValueError('MAC invalida')
+        e.add_peer(peer,lmk=key,channel=ch,encrypt=True)
+        session=binascii.hexlify(os.urandom(8))
+        last=-1; value=''; start=time.ticks_ms()
+        while time.ticks_diff(time.ticks_ms(),start)<180000:
+            M5.update()
+            if M5.BtnA.wasPressed(): return
+            screen('RKB2 PRUEBA - NO PASSWORD')
+            text('MAC: '+mac+' CH:'+str(ch),8,30)
+            text(binascii.hexlify(key).decode(),8,50)
+            text('Texto: '+value[-36:],8,100)
+            text('A: salir',8,200)
+            src,msg=e.recv(100)
+            if not msg or bytes(src)!=peer: continue
+            if msg==b'RKB2 HELLO':
+                e.send(peer,b'RKB2 OK '+session,True); continue
+            parts=msg.split()
+            if len(parts)!=4 or parts[0]!=b'K' or parts[1]!=session: continue
+            try: seq=int(parts[2]); k=int(parts[3])
+            except ValueError: continue
+            if seq not in (last,last+1): continue
+            if k not in (8,10,13,27,127) and not 32<=k<=126: continue
+            if seq!=last:
+                last=seq
+                if k in (8,127): value=value[:-1]
+                elif k in (10,13): value=''
+                elif k==27: return
+                elif len(value)<64: value+=chr(k)
+            e.send(peer,b'ACK '+session+b' '+str(seq).encode(),True)
+    except Exception as ex:
+        choose('RKB2: '+str(ex)[:35],[])
+    finally:
+        if e is not None: e.active(False)
