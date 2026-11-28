@@ -3,7 +3,7 @@
   "items": [
     {
       "kind": "app",
-      "name": "diagnostico_teclado_cardputer",
+      "name": "diagnostico_espnow_cardputer",
       "version": "0.1"
     }
   ]
