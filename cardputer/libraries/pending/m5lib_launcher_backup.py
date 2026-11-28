@@ -1,7 +1,7 @@
-import os,gc,json
+import os,gc,json,time,M5,hashlib,binascii
 from m5lib_storage import Storage,exists,join,mkdir,copyfile,sync
 from cp_catalogo_v08a import hash_archivo
-VERSION='0.1'
+VERSION='0.2'
 ROOTS={'apps':'/flash/apps','libs':'/flash/m5_libs','data':'/flash/m5_data','config':'/flash'}
 CONFIG=('m5_hardware.json','launcher_mode.txt')
 def allowed(group,n):
@@ -24,28 +24,77 @@ def target(root,rel,create=False):
         root=join(root,n)
         if create and i<len(parts)-1 and not exists(root): mkdir(root)
     return root
+class Cancelled(Exception): pass
+def progress(phase,name,count,total,done,size,start):
+    M5.update()
+    if M5.BtnA.wasPressed(): raise Cancelled()
+    lcd=M5.Lcd; bg=0x102638
+    lcd.fillScreen(bg); lcd.setTextSize(1); lcd.setTextColor(0xffffff,bg)
+    lcd.drawString(phase,4,4)
+    lcd.drawString(name[-35:],4,24)
+    lcd.drawString('Archivos: %d/%d'%(count,total),4,44)
+    lcd.drawString('%d/%d bytes'%(done,size),4,62)
+    lcd.fillRect(4,82,232,10,0x354b5d)
+    if size: lcd.fillRect(4,82,min(232,232*done//size),10,0x54c9ff)
+    lcd.drawString('Tiempo: %d s'%(time.ticks_diff(time.ticks_ms(),start)//1000),4,100)
+    lcd.drawString('G0 cancelar',4,120)
+def files():
+    for group,src in ROOTS.items():
+        if not exists(src): continue
+        names=walk(src) if group=='data' else (n for n in os.listdir(src) if allowed(group,n))
+        for n in names:
+            p=target(src,n); st=os.stat(p)
+            if not st[0]&0x4000: yield group,n,p,st[6]
 def backup(root):
+    start=time.ticks_ms(); total=0; size=0
+    progress('Inventario','',0,0,0,0,start)
+    for g,n,p,length in files():
+        total+=1; size+=length
+        progress('Inventario',n,total,total,0,size,start)
     i=0
     while exists(root+'/backup_%03d'%i): i+=1
     dst=root+'/backup_%03d'%i; mkdir(dst)
-    count=0
-    with open(dst+'/index.jsonl','w') as f:
-        for group,src in ROOTS.items():
-            mkdir(dst+'/'+group)
-            if not exists(src): continue
-            names=walk(src) if group=='data' else (n for n in os.listdir(src) if allowed(group,n))
-            for n in names:
-                p=target(src,n)
-                if os.stat(p)[0]&0x4000: continue
-                q=target(dst+'/'+group,n,True)
-                copyfile(p,q)
-                f.write(json.dumps([group,n,hash_archivo(q)])+'\n')
-                count+=1
-                gc.collect()
+    count=0; done=0
+    for g in ROOTS: mkdir(dst+'/'+g)
+    for g,n,p,length in files():
+        q=target(dst+'/'+g,n,True)
+        progress('Copiando',n,count,total,done,size,start)
+        h=hashlib.sha256(); copied=0; last=time.ticks_ms()
+        with open(p,'rb') as f, open(q,'wb') as out:
+            while True:
+                b=f.read(1024)
+                if not b: break
+                if out.write(b)!=len(b): raise OSError('Escritura parcial')
+                h.update(b); copied+=len(b)
+                M5.update()
+                if M5.BtnA.wasPressed(): raise Cancelled()
+                if time.ticks_diff(time.ticks_ms(),last)>=300:
+                    progress('Copiando',n,count,total,done+copied,size,start)
+                    last=time.ticks_ms()
+        if copied!=length: raise ValueError('Archivo cambiado')
+        digest=binascii.hexlify(h.digest()).decode()
+        progress('Verificando',n,count,total,done+copied,size,start)
+        v=hashlib.sha256(); last=time.ticks_ms()
+        with open(q,'rb') as f:
+            while True:
+                b=f.read(1024)
+                if not b: break
+                v.update(b); M5.update()
+                if M5.BtnA.wasPressed(): raise Cancelled()
+                if time.ticks_diff(time.ticks_ms(),last)>=300:
+                    progress('Verificando',n,count,total,done+copied,size,start)
+                    last=time.ticks_ms()
+        if binascii.hexlify(v.digest()).decode()!=digest: raise ValueError('Hash incorrecto')
+        with open(dst+'/index.jsonl','a') as f: f.write(json.dumps([g,n,digest])+'\n')
+        done+=copied; count+=1; gc.collect()
+    if count!=total or done!=size: raise ValueError('Inventario cambiado')
+    if not total:
+        with open(dst+'/index.jsonl','w') as f: pass
+    progress('Sincronizando','',count,total,done,size,start)
     sync()
     with open(dst+'/complete','w') as f: f.write(str(count))
     sync()
-    elegir('COPIA COMPLETA',[dst.split('/')[-1],'%d archivos'%count,'Volver'])
+    elegir('COPIA COMPLETA',[dst.split('/')[-1],'%d archivos'%count,'%d bytes'%done,'Volver'])
 def records(src):
     with open(src+'/index.jsonl') as f:
         for line in f:
@@ -81,5 +130,6 @@ def menu():
                 names=sorted(n for n in os.listdir(root) if n.startswith('backup_') and exists(join(root,n)+'/complete'))
                 i=elegir('COPIAS COMPLETAS',names or ['Sin copias'])
                 if i is not None and names: restore(join(root,names[i]))
+    except Cancelled: elegir('COPIA CANCELADA',['Originales intactos','Volver'])
     except Exception as e: elegir('ERROR COPIA',[str(e)[:30],'Volver'])
     finally: s.close()
