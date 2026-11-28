@@ -1,7 +1,7 @@
 {
   "device": "cardputer_v1_1",
   "schema": 1,
-  "revision": 32,
+  "revision": 33,
   "applications": [
     {
       "name": "prueba_cardputer",
@@ -241,6 +241,13 @@
       "path": "apps/diagnostico_teclado_cardputer.py",
       "bytes": 1705,
       "sha256": "29fefa26a39d69bec368cded731462b24cf031cbc8313e549e2b8d352736c9d9"
+    },
+    {
+      "name": "diagnostico_espnow_cardputer",
+      "version": "0.1",
+      "path": "apps/diagnostico_espnow_cardputer.py",
+      "bytes": 2644,
+      "sha256": "98c662993de39ecee2fa4fe241817e039b3f7d1e547eb8508fc7b5462b4eaf78"
     }
   ]
 }
