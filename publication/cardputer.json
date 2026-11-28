@@ -3,8 +3,8 @@
   "items": [
     {
       "kind": "app",
-      "name": "teclado_seguro_cardputer",
-      "version": "0.2"
+      "name": "diagnostico_teclado_cardputer",
+      "version": "0.1"
     }
   ]
 }
