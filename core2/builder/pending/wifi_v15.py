@@ -1,0 +1,139 @@
+# Core2 WiFi manager, independent of signed application installer.
+import M5, network, time, os, json
+PATH='/flash/m5_ai_builder/wifi_v15.json'
+BG=0x172333
+
+def load():
+    for p in (PATH,PATH+'.bak'):
+        try:
+            with open(p) as f: a=json.load(f)
+            if isinstance(a,list) and all(isinstance(x,list) and len(x)==2 and all(isinstance(y,str) for y in x) for x in a): return a[:12]
+        except Exception: pass
+    return []
+
+def save(a):
+    with open(PATH+'.new','w') as f: json.dump(a[:12],f)
+    try: os.remove(PATH+'.bak')
+    except OSError: pass
+    try: os.rename(PATH,PATH+'.bak')
+    except OSError: pass
+    os.rename(PATH+'.new',PATH)
+    if hasattr(os,'sync'): os.sync()
+
+def wlan():
+    w=network.WLAN(network.STA_IF); w.active(True); return w
+
+def connect(w,s,p):
+    w.disconnect(); time.sleep_ms(250)
+    try:
+        w.connect(s,p) if p else w.connect(s)
+        for i in range(60):
+            if w.isconnected(): return True
+            M5.update(); time.sleep_ms(250)
+    except Exception: pass
+    try: w.disconnect()
+    except Exception: pass
+    return False
+
+def auto():
+    w=wlan()
+    if w.isconnected(): return True
+    for s,p in load()[:3]:
+        if connect(w,s,p): return True
+    return False
+
+def text(s,x,y):
+    M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,BG); M5.Lcd.drawString(str(s),x,y)
+
+def screen(s):
+    M5.Lcd.fillScreen(BG); text(s,8,8)
+
+def button(s,x,y,w,h):
+    M5.Lcd.fillRect(x,y,w,h,0x315875); text(s,x+3,y+8)
+
+def touch():
+    while True:
+        M5.update()
+        if not M5.Touch.getCount(): break
+        time.sleep_ms(30)
+    while True:
+        M5.update()
+        if M5.Touch.getCount():
+            p=M5.Touch.getTouchPointRaw(0); x,y=p[0],p[1]
+            while M5.Touch.getCount(): M5.update(); time.sleep_ms(30)
+            return x,y
+        time.sleep_ms(30)
+
+def choose(title,items):
+    page=0
+    while True:
+        screen(title)
+        for i,s in enumerate(items[page*5:page*5+5]): button(s[:43],8,28+i*34,304,30)
+        button('<',8,204,65,30); button('VOLVER',85,204,150,30); button('>',247,204,65,30)
+        x,y=touch()
+        if 204<=y<234:
+            if x<75: page=max(0,page-1)
+            elif x>245: page=min(max(0,(len(items)-1)//5),page+1)
+            else: return None
+        elif 28<=y<198 and 8<=x<312:
+            i=page*5+(y-28)//34
+            if i<len(items): return i
+
+def keyboard(title,secret=True):
+    pages=('abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ','0123456789!@#$%^&*()-_=+[]','{};:\'\",.<>/?\\|`~ ')
+    value=''; page=0
+    while True:
+        screen(title); text(('*'*len(value) if secret else value)[-43:],8,25)
+        chars=pages[page]
+        for i,c in enumerate(chars): button(c if c!=' ' else 'SP',4+(i%10)*31,48+(i//10)*38,29,34)
+        button('abc/ABC/123',4,166,110,30); button('BORRAR',118,166,94,30); button('ESPACIO',216,166,100,30)
+        button('CANCELAR',4,204,150,30); button('OK',166,204,150,30)
+        x,y=touch()
+        if 48<=y<162 and 4<=x<314:
+            i=((y-48)//38)*10+(x-4)//31
+            if i<len(chars) and len(value)<64: value+=chars[i]
+        elif 166<=y<196:
+            if x<116: page=(page+1)%len(pages)
+            elif x<214: value=value[:-1]
+            elif len(value)<64: value+=' '
+        elif 204<=y<234: return None if x<160 else value
+
+def menu():
+    w=wlan()
+    while True:
+        a=load(); status=w.ifconfig()[0] if w.isconnected() else 'Sin conexion'
+        k=choose('WiFi: '+status,['Buscar redes','Red oculta / manual','Redes guardadas','Olvidar red guardada','Reconectar guardadas'])
+        if k is None: return
+        if k==3:
+            i=choose('Olvidar red',[s for s,p in a])
+            if i is not None and choose('Confirmar: '+a[i][0],['Cancelar','Olvidar'])==1: del a[i]; save(a)
+            continue
+        if k==4:
+            screen('Reconectando...'); auto(); continue
+        if k==2:
+            i=choose('Redes guardadas',[s for s,p in a])
+            if i is None: continue
+            s,p=a[i]
+        elif k==1:
+            s=keyboard('Nombre SSID',False)
+            if not s: continue
+            p=keyboard('Password (vacio si abierta)')
+        else:
+            screen('Buscando redes...')
+            try:
+                rows={}
+                for ssid,bssid,ch,rssi,auth,hidden in w.scan():
+                    try: s=ssid.decode('utf-8')
+                    except Exception: continue
+                    if s and (s not in rows or rssi>rows[s][0]): rows[s]=(rssi,auth)
+                names=sorted(rows,key=lambda s:rows[s][0],reverse=True)
+            except Exception: choose('Error escaneo',[]); continue
+            i=choose('Redes disponibles',[s[:29]+' '+str(rows[s][0])+'dBm' for s in names])
+            if i is None: continue
+            s=names[i]; p='' if rows[s][1]==0 else keyboard('Password: '+s[:28])
+        if p is None: continue
+        screen('Conectando: '+s[:35])
+        if connect(w,s,p):
+            save([[s,p]]+[v for v in a if v[0]!=s]); choose('Conectado: '+w.ifconfig()[0],[])
+        else:
+            screen('Fallo. Recuperando red guardada...'); auto(); choose('No se pudo conectar',[])
