@@ -2,8 +2,9 @@
   "schema": 1,
   "items": [
     {
-      "kind": "launcher",
-      "version": "0.99a"
+      "kind": "app",
+      "name": "teclado_seguro_cardputer",
+      "version": "0.1"
     }
   ]
 }
