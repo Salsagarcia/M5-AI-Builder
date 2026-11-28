@@ -1,7 +1,7 @@
 import os,gc,json,time,M5,hashlib,binascii
 from m5lib_storage import Storage,exists,join,mkdir,copyfile,sync
 from cp_catalogo_v08a import hash_archivo
-VERSION='0.2'
+VERSION='0.3'
 ROOTS={'apps':'/flash/apps','libs':'/flash/m5_libs','data':'/flash/m5_data','config':'/flash'}
 CONFIG=('m5_hardware.json','launcher_mode.txt')
 def allowed(group,n):
@@ -104,18 +104,68 @@ def records(src):
             if hash_archivo(p)!=h: raise ValueError('Hash incorrecto')
             yield g,n,h,p
 def restore(src):
+    start=time.ticks_ms()
     with open(src+'/complete') as f: expected=int(f.read())
-    count=sum(1 for _ in records(src))
-    if count!=expected: raise ValueError('Copia incompleta')
-    if elegir('RESTAURAR DATOS',['Cancelar','Solo archivos ausentes'])!=1: return
-    restored=0; skipped=0
+    count=0
     for g,n,h,p in records(src):
-        # Executable files and configuration are retained in backup but not blindly trusted.
-        if g!='data': skipped+=1; continue
+        count+=1
+        progress('Verificando copia',n,count,expected,count,expected,start)
+    if count!=expected: raise ValueError('Copia incompleta')
+    k=elegir('RESTAURAR AUSENTES',['Datos','Configuracion','Bibliotecas firmadas','Apps firmadas','Volver'])
+    if k is None or k==4: return
+    group=('data','config','libs','apps')[k]
+    if elegir('CONFIRMAR RESTAURACION',['Cancelar','Solo archivos ausentes'])!=1: return
+    trusted={}
+    if group in ('libs','apps'):
+        import cp_catalogo_v08a as cat
+        entries=libcatalog() if group=='libs' else cat.validar(cat.descarga('releases/latest/manifest.json',8192),cat.descarga('releases/latest/manifest.sig',256))
+        trusted={a['name']+'.py':a for a in entries}
+        del entries
+    restored=0; skipped=0; count=0
+    for g,n,h,p in records(src):
+        count+=1
+        progress('Restaurando',n,count,expected,count,expected,start)
+        if g!=group: continue
         q=target(ROOTS[g],n,True)
         if exists(q): skipped+=1; continue
-        copyfile(p,q); restored+=1
+        if g in ('libs','apps'):
+            a=trusted.get(n)
+            if a is None or a['sha256']!=h: skipped+=1; continue
+            if g=='apps':
+                # Require all declared dependencies to match current signed library entries.
+                deps=a.get('dependencies')
+                if deps is None: skipped+=1; continue
+                libs={b['name']:b for b in libcatalog()} if deps else {}
+                ok=True
+                for d in deps:
+                    b=libs.get(d['name']); lp='/flash/m5_libs/'+d['name']+'.py'
+                    if b is None or versionnum(b['version'])<versionnum(d['min_version']) or not exists(lp) or hash_archivo(lp)!=b['sha256']: ok=False; break
+                if not ok: skipped+=1; continue
+        elif g=='config':
+            if n=='launcher_mode.txt':
+                with open(p) as f: valid=f.read(32).strip() in ('menu','keyboard')
+            else:
+                from m5lib_hardware import load
+                valid=load(p)[1]==p
+            if not valid: skipped+=1; continue
+        tmp=q+'.restorepart'
+        if exists(tmp): skipped+=1; continue
+        copyfile(p,tmp)
+        if hash_archivo(tmp)!=h:
+            os.remove(tmp); raise ValueError('Hash restauracion')
+        os.rename(tmp,q); sync()
+        restored+=1
+        if g=='apps':
+            # Rebuild receipt from authenticated catalog, never from SD.
+            receipt=q+'.deps.json'
+            if not exists(receipt):
+                with open(receipt,'w') as f: json.dump({'sha256':h,'dependencies':a['dependencies']},f)
+                sync()
     elegir('RESTAURACION',['Nuevos: %d'%restored,'Omitidos: %d'%skipped,'Volver'])
+def versionnum(v):
+    nums=[int(x) for x in v.split('.')]
+    while len(nums)>1 and nums[-1]==0: nums.pop()
+    return tuple(nums)
 def menu():
     s=Storage()
     try:
@@ -123,13 +173,13 @@ def menu():
         root='/sd/m5_backups'
         if not exists(root): mkdir(root)
         while True:
-            k=elegir('COPIAS DE SEGURIDAD',['Crear copia','Verificar / restaurar datos','Volver'])
+            k=elegir('COPIAS DE SEGURIDAD',['Crear copia','Verificar / restaurar','Volver'])
             if k is None or k==2: return
             if k==0: backup(root)
             else:
                 names=sorted(n for n in os.listdir(root) if n.startswith('backup_') and exists(join(root,n)+'/complete'))
                 i=elegir('COPIAS COMPLETAS',names or ['Sin copias'])
                 if i is not None and names: restore(join(root,names[i]))
-    except Cancelled: elegir('COPIA CANCELADA',['Originales intactos','Volver'])
+    except Cancelled: elegir('OPERACION CANCELADA',['Archivos existentes intactos','Volver'])
     except Exception as e: elegir('ERROR COPIA',[str(e)[:30],'Volver'])
     finally: s.close()
