@@ -3,28 +3,25 @@ from hardware import MatrixKeyboard
 def ejecutar():
     M5.begin()
     w=network.WLAN(network.STA_IF); w.active(True)
-    kb=MatrixKeyboard(); e=None
+    kb=None; e=None
     mac=binascii.hexlify(w.config('mac')).decode()
     def draw(lines):
         M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
         for i,s in enumerate(lines): M5.Lcd.drawString(s,4,5+i*19)
+    from m5lib_textinput import read_text
     def field(title,n):
-        s=''
-        while True:
-            draw(['RKB2 - SOLO PRUEBA','Mi MAC: '+mac,title,s[-36:],'ENTER / G0 cancelar'])
-            while True:
-                M5.update(); kb.tick()
-                if M5.BtnA.wasPressed(): return None
-                if kb.is_pressed():
-                    k=kb.get_key()
-                    if k is not None: break
-                time.sleep_ms(20)
-            while kb.is_key_pressed(k):
-                M5.update(); kb.tick(); time.sleep_ms(20)
-            if k in (10,13) and len(s)==n: return s
-            if k in (8,127): s=s[:-1]
-            elif 32<=k<=126 and chr(k).lower() in '0123456789abcdef' and len(s)<n: s+=chr(k).lower()
+        return read_text(title, maxlen=n, allowed='0123456789abcdefABCDEF' if n!=2 else '0123456789', validate=lambda s: len(s)==n or (n==2 and len(s)==1))
     try:
+        draw(['RKB2 V0.2','Mi MAC: '+mac,'ENTER continuar'])
+        kb=MatrixKeyboard()
+        while True:
+            M5.update(); kb.tick()
+            if M5.BtnA.wasPressed(): return
+            if kb.is_pressed():
+                k=kb.get_key()
+                if k in (10,13): break
+            time.sleep_ms(20)
+        kb.deinit(); kb=None
         p=field('MAC Core2 (12 hex)',12)
         if p is None: return
         k=field('Clave Core2 (32 hex)',32)
@@ -38,6 +35,7 @@ def ejecutar():
         w.disconnect(); time.sleep_ms(300); w.config(channel=ch)
         e=espnow.ESPNow(); e.active(True); e.set_pmk(os.urandom(16))
         e.add_peer(peer,lmk=key,channel=ch,encrypt=True)
+        kb=MatrixKeyboard()
         session=None; seq=0; pending=None; last=time.ticks_add(time.ticks_ms(),-1000)
         draw(['RKB2 cifrado','Conectando...','G0 salir'])
         while True:
@@ -59,7 +57,7 @@ def ejecutar():
                     seq+=1; pending=None; draw(['RKB2 cifrado','ACK: '+str(seq),'Solo texto de prueba','G0 salir'])
             if session is not None and pending is None and kb.is_pressed():
                 k=kb.get_key()
-                if k is not None and (k in (8,10,13,27,127) or 32<=k<=126):
+                if isinstance(k,int) and (k in (8,10,13,27,127) or 32<=k<=126):
                     pending=b'K '+session+b' '+str(seq).encode()+b' '+str(k).encode()
                     last=time.ticks_add(now,-300)
             time.sleep_ms(20)
@@ -71,7 +69,7 @@ def ejecutar():
             time.sleep_ms(30)
     finally:
         if e is not None: e.active(False)
-        kb.deinit()
+        if kb is not None: kb.deinit()
         try:
             import cp_wifi_v08a
             cp_wifi_v08a.auto()
