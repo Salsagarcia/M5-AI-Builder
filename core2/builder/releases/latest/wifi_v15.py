@@ -192,3 +192,22 @@ def remote_test():
         choose('RKB2: '+str(ex)[:35],[])
     finally:
         if e is not None: e.active(False)
+
+def crypto_report():
+    import os
+    rows=[]
+    for name in ('espnow','cryptolib','hashlib','ssl','bluetooth','ucryptolib','cryptography','ecdsa','curve25519','mbedtls'):
+        try:
+            m=__import__(name)
+            rows.append(name+': OK')
+            for attr in ('ESPNow','AES','aes','sha256','SSLContext','BLE','X25519PrivateKey','x25519','ECDH'):
+                if hasattr(m,attr): rows.append('  '+attr)
+        except ImportError: rows.append(name+': NO')
+        except Exception: rows.append(name+': ERROR')
+    try:
+        rows.append('urandom: '+('OK' if len(os.urandom(32))==32 else 'ERROR'))
+    except Exception: rows.append('urandom: ERROR')
+    return rows
+
+def crypto_menu():
+    choose('Diagnostico criptografia',crypto_report())
