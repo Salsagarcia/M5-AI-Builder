@@ -1,7 +1,7 @@
 {
   "device": "cardputer_v1_1",
   "schema": 1,
-  "revision": 30,
+  "revision": 31,
   "applications": [
     {
       "name": "prueba_cardputer",
@@ -227,6 +227,13 @@
           "min_version": "0.1"
         }
       ]
+    },
+    {
+      "name": "teclado_seguro_cardputer",
+      "version": "0.1",
+      "path": "apps/teclado_seguro_cardputer.py",
+      "bytes": 3534,
+      "sha256": "4b9ba6c949d55d17211ecc811b33a9f6192fb2704c46b3e6d90a507580589c3a"
     }
   ]
 }
