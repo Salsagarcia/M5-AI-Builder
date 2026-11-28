@@ -1,5 +1,8 @@
 name: Publicar aplicacion M5
 on:
+  push:
+    branches: [main]
+    paths: ['publication/core2-app.json']
   workflow_dispatch:
     inputs:
       app:
@@ -24,17 +27,24 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Leer solicitud automatica
+        id: request
+        if: github.event_name == 'push'
+        run: |
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          python -c 'import json,re,os; d=json.load(open("publication/core2-app.json")); assert d["schema"]==1; assert re.fullmatch(r"[a-z][a-z0-9_]{0,39}",d["app"]); assert re.fullmatch(r"[0-9][a-zA-Z0-9.]{0,19}",d["version"]); f=open(os.environ["GITHUB_OUTPUT"],"a"); print("app="+d["app"],"version="+d["version"],sep=chr(10),file=f)'
       - run: python -m pip install cryptography==44.0.3
       - name: Firmar y verificar
         env:
-          APP_NAME: ${{ inputs.app }}
-          APP_VERSION: ${{ inputs.version }}
+          APP_NAME: ${{ inputs.app || steps.request.outputs.app }}
+          APP_VERSION: ${{ inputs.version || steps.request.outputs.version }}
           M5_SIGNING_KEY: ${{ secrets.M5_SIGNING_KEY }}
           M5_SIGNING_PASSWORD: ${{ secrets.M5_SIGNING_PASSWORD }}
         run: python -I tools/preparar_release.py
       - name: Publicar commit
         env:
-          APP_NAME: ${{ inputs.app }}
+          APP_NAME: ${{ inputs.app || steps.request.outputs.app }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
