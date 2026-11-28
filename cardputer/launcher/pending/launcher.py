@@ -163,6 +163,7 @@ def module_run(name,entry):
                 libinstall(a)
         del entries,a
         gc.collect()
+        sys.modules.pop(name,None)
         m=__import__(name)
         m.elegir=elegir
         m.libcatalog=libcatalog
@@ -199,7 +200,8 @@ def ejecutar():
         else: machine.reset()
     seleccion=0
     while True:
-        k=elegir('V0.14c '+cp_wifi.status(),['Remote Keyboard','Aplicaciones locales','UIFlow2 temporal','UIFlow2 permanente','Configuracion','Catalogo GitHub','Configuracion WiFi','Actualizar Launcher','Bibliotecas','Modulos externos','Memoria RAM','Actualizar modulos','Copias de seguridad'],seleccion)
+        gc.collect()
+        k=elegir('V0.99a '+cp_wifi.status(),['Remote Keyboard','Aplicaciones locales','UIFlow2 temporal','UIFlow2 permanente','Configuracion','Catalogo GitHub','Configuracion WiFi','Actualizar Launcher','Bibliotecas','Modulos externos','Memoria RAM','Actualizar modulos','Copias de seguridad'],seleccion)
         if k is None: return
         seleccion=k
         if k==0:
@@ -212,6 +214,7 @@ def ejecutar():
         elif k==8: module_run('m5lib_launcher_catalog','libmenu')
         elif k==7:
             import cp_selfupdate
+            gc.collect()
             cp_selfupdate.menu(elegir)
         elif k==6: cp_wifi.menu(elegir)
         elif k==5:
@@ -219,7 +222,8 @@ def ejecutar():
             module_run('m5lib_launcher_catalog','depmenu')
         elif k==12:
             try:
-                entries=libcatalog(True)
+                try: entries=libcatalog(True)
+                except Exception: entries=libcatalog()
                 for n in ('m5lib_sdcard','m5lib_storage','m5lib_hardware'):
                     a=next(x for x in entries if x['name']==n)
                     from cp_catalogo_v08a import existe,hash_archivo
