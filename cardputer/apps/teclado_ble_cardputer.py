@@ -37,13 +37,16 @@ def ejecutar():
     b=bluetooth.BLE(); kb=None
     uuid=bluetooth.UUID('8c7d1001-91a2-4c36-b205-63d44a3a5010')
     char=bluetooth.UUID('8c7d1002-91a2-4c36-b205-63d44a3a5010')
-    target=None; conn=None; service=None; handle=None; state='scan'; result=None; code=None; secure=False; reject=False
+    target=None; conn=None; service=None; handle=None; state='scan'; result=None; code=None; secure=False; reject=False; trace=[]; shown=''; pair_start=0
     store=bond_store('/flash/ble_keyboard_bonds.json')
     def draw(s):
         M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-        for i,v in enumerate(['Remote Keyboard BLE',s,'SOLO TEXTO DE PRUEBA','G0 salir']): M5.Lcd.drawString(v,4,8+i*24)
+        for i,v in enumerate(['Remote Keyboard BLE V0.3',s]+[v[:38] for v in trace[-2:]]+['G0 salir']): M5.Lcd.drawString(v,4,8+i*24)
     def irq(event,data):
         nonlocal target,conn,service,handle,state,result,code,secure,reject
+        if event in (7,8,28,31):
+            trace.append(str(event)+':'+str(tuple(data[:5])))
+            if len(trace)>4: trace.pop(0)
         if event in (29,30): return store(event,data)
         if event==31 and data[0]==conn:
             if data[1]==4: code=data[2]; state='confirm'
@@ -78,15 +81,16 @@ def ejecutar():
             if M5.BtnA.wasPressed(): return
             if reject: raise RuntimeError('Emparejamiento no compatible')
             if state=='pair':
-                state='wait'; draw('Emparejando...'); b.gap_pair(conn)
-            elif state=='confirm':
-                draw('%06d Y: SI / N: NO'%code); state='confirm_wait'
+                state='wait'; pair_start=time.ticks_ms(); draw('Emparejando...'); b.gap_pair(conn)
+            elif code is not None and not secure and state!='confirm_wait':
+                state='confirm_wait'; draw('%06d Y: SI / N: NO'%code)
             elif state=='confirm_wait':
                 if kb.is_pressed():
                     k=kb.get_key()
                     if k in (89,121,78,110):
-                        state='wait'; b.gap_passkey(conn,4,int(k in (89,121)))
+                        state='wait'; code=None; b.gap_passkey(conn,4,int(k in (89,121)))
             elif state=='retry':
+                if pair_start and not secure: raise RuntimeError('Emparejamiento interrumpido')
                 pending=False; result=None; target=None
                 draw('Buscando Core2...'); state='scan'; b.gap_scan(4000,30000,30000)
             elif state=='found':
@@ -110,6 +114,8 @@ def ejecutar():
                     if isinstance(k,int) and (k in (8,10,13,127) or 32<=k<=126):
                         pending=True; result=None; last=time.ticks_ms()
                         b.gattc_write(conn,handle,bytes((k,)),1)
+            if state=='wait' and not secure and trace and shown!=trace[-1]:
+                shown=trace[-1]; draw('Emparejando...')
             time.sleep_ms(20)
     except Exception as ex:
         draw(str(ex)[:35])
