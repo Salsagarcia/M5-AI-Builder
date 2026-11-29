@@ -1,7 +1,7 @@
 {
   "device": "cardputer_v1_1",
   "schema": 1,
-  "revision": 34,
+  "revision": 35,
   "applications": [
     {
       "name": "prueba_cardputer",
@@ -251,10 +251,10 @@
     },
     {
       "name": "teclado_ble_cardputer",
-      "version": "0.1",
+      "version": "0.2",
       "path": "apps/teclado_ble_cardputer.py",
-      "bytes": 3572,
-      "sha256": "8642a7e1f69c7107024d01301afc683d8af89cb9ad453c4065e11740148e16fe"
+      "bytes": 5794,
+      "sha256": "0edce7d91dc6b3298bdbaee223b85b848d712ebf2b0ee4aa3996bdc120800932"
     }
   ]
 }

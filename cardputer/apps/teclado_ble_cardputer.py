@@ -1,16 +1,56 @@
 import M5,time,bluetooth
 from hardware import MatrixKeyboard
+
+# BLE bonding store; only native authenticated LE Secure Connections accepted.
+def bond_store(path):
+    import json,binascii,os
+    secrets={}
+    try:
+        with open(path) as f:
+            for t,k,v in json.load(f):
+                secrets[(t,binascii.unhexlify(k))]=binascii.unhexlify(v)
+    except OSError: pass
+    def save():
+        with open(path+'.new','w') as f:
+            json.dump([[t,binascii.hexlify(k).decode(),binascii.hexlify(v).decode()] for (t,k),v in secrets.items()],f)
+        os.rename(path+'.new',path)
+        if hasattr(os,'sync'): os.sync()
+    def event(e,d):
+        if e==29:
+            t,index,key=d
+            if key is None:
+                rows=[v for (typ,k),v in secrets.items() if typ==t]
+                return rows[index] if 0<=index<len(rows) else None
+            return secrets.get((t,bytes(key)))
+        if e==30:
+            t,k,v=d; k=(t,bytes(k))
+            if v is None:
+                if k not in secrets: return False
+                del secrets[k]
+            else: secrets[k]=bytes(v)
+            try: save(); return True
+            except Exception: return False
+    return event
+
 def ejecutar():
     M5.begin()
     b=bluetooth.BLE(); kb=None
     uuid=bluetooth.UUID('8c7d1001-91a2-4c36-b205-63d44a3a5010')
     char=bluetooth.UUID('8c7d1002-91a2-4c36-b205-63d44a3a5010')
-    target=None; conn=None; service=None; handle=None; state='scan'; result=None
+    target=None; conn=None; service=None; handle=None; state='scan'; result=None; code=None; secure=False; reject=False
+    store=bond_store('/flash/ble_keyboard_bonds.json')
     def draw(s):
         M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
         for i,v in enumerate(['Remote Keyboard BLE',s,'SOLO TEXTO DE PRUEBA','G0 salir']): M5.Lcd.drawString(v,4,8+i*24)
     def irq(event,data):
-        nonlocal target,conn,service,handle,state,result
+        nonlocal target,conn,service,handle,state,result,code,secure,reject
+        if event in (29,30): return store(event,data)
+        if event==31 and data[0]==conn:
+            if data[1]==4: code=data[2]; state='confirm'
+            else: reject=True
+        if event==28 and data[0]==conn:
+            secure=bool(data[1] and data[2] and data[3] and data[4]>=16)
+            state='services' if secure else 'failed'
         if event==5 and state=='scan':
             at,addr,typ,rssi,adv=data
             raw=bytes(adv); i=0
@@ -22,21 +62,31 @@ def ejecutar():
                 i+=n+1
         elif event==6 and state=='scan': state='retry'
         elif event==7:
-            conn=data[0]; state='services'
+            conn=data[0]; secure=False; state='pair'
         elif event==8:
-            conn=None; handle=None; service=None; state='retry'
+            conn=None; handle=None; service=None; secure=False; code=None; state='retry'
         elif event==9 and data[3]==uuid: service=(data[1],data[2])
         elif event==10: state='chars' if service else 'failed'
         elif event==11 and data[4]==char: handle=data[2]
         elif event==12: state='ready' if handle is not None else 'failed'
         elif event==17: result=data[2]
     try:
-        b.active(True); b.irq(irq); kb=MatrixKeyboard()
+        b.active(True); b.config(bond=True,mitm=True,le_secure=True,io=1); b.irq(irq); kb=MatrixKeyboard()
         state='retry'; pending=False; count=0; last=time.ticks_ms()
         while True:
             M5.update(); kb.tick()
             if M5.BtnA.wasPressed(): return
-            if state=='retry':
+            if reject: raise RuntimeError('Emparejamiento no compatible')
+            if state=='pair':
+                state='wait'; draw('Emparejando...'); b.gap_pair(conn)
+            elif state=='confirm':
+                draw('%06d Y: SI / N: NO'%code); state='confirm_wait'
+            elif state=='confirm_wait':
+                if kb.is_pressed():
+                    k=kb.get_key()
+                    if k in (89,121,78,110):
+                        state='wait'; b.gap_passkey(conn,4,int(k in (89,121)))
+            elif state=='retry':
                 pending=False; result=None; target=None
                 draw('Buscando Core2...'); state='scan'; b.gap_scan(4000,30000,30000)
             elif state=='found':
@@ -49,8 +99,8 @@ def ejecutar():
             elif state=='failed':
                 raise RuntimeError('Servicio BLE no disponible')
             elif state=='ready':
-                draw('Conectado'); state='typing'
-            elif state=='typing':
+                draw('Autenticado'); state='typing'
+            elif state=='typing' and secure:
                 if pending and result is not None:
                     if result: raise RuntimeError('Error escritura BLE')
                     pending=False; result=None; count+=1; draw('Teclas: '+str(count))
