@@ -1,5 +1,4 @@
 import M5,time,bluetooth
-from hardware import MatrixKeyboard
 
 # BLE bonding store; only native authenticated LE Secure Connections accepted.
 def bond_store(path):
@@ -34,113 +33,81 @@ def bond_store(path):
 
 def ejecutar():
     M5.begin()
-    b=bluetooth.BLE(); kb=None
+    b=bluetooth.BLE()
     uuid=bluetooth.UUID('8c7d1001-91a2-4c36-b205-63d44a3a5010')
-    char=bluetooth.UUID('8c7d1002-91a2-4c36-b205-63d44a3a5010')
-    target=None; conn=None; service=None; handle=None; state='scan'; result=None; code=None; secure=False; reject=False; trace=[]; shown=''; pair_start=0; irq_error=None; security_info=''; config_info=''
     store=bond_store('/flash/ble_keyboard_bonds.json')
-    def draw(s):
-        M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-        for i,v in enumerate(['BLE V0.5 '+s[:25],config_info,security_info]+[v[:38] for v in trace[-3:]]+['G0 salir']): M5.Lcd.drawString(v[:39],4,3+i*18)
-    def process(event,data):
-        nonlocal target,conn,service,handle,state,result,code,secure,reject
-        if event!=5:
-            trace.append(str(time.ticks_ms())+' E'+str(event)+(' A'+str(data[1]) if event==31 else ''))
-            if len(trace)>16: trace.pop(0)
-        if event in (29,30): return store(event,data)
-        if event==31 and data[0]==conn:
-            if data[1]==4: code=data[2]; state='confirm'
-            else: reject=True
-        if event==28 and data[0]==conn:
-            secure=bool(data[1] and data[2] and data[3] and data[4]>=16)
-            state='services' if secure else 'failed'
-        if event==5 and state=='scan':
-            at,addr,typ,rssi,adv=data
-            raw=bytes(adv); i=0
-            while i<len(raw):
-                n=raw[i]
-                if not n: break
-                if raw[i+1] in (6,7) and bytes(uuid) in raw[i+2:i+n+1]:
-                    target=(at,bytes(addr)); state='found'; break
-                i+=n+1
-        elif event==6 and state=='scan': state='retry'
-        elif event==7:
-            conn=data[0]; secure=False; state='pair'
-        elif event==8:
-            conn=None; handle=None; service=None; secure=False; code=None; state='retry'
-        elif event==9 and data[3]==uuid: service=(data[1],data[2])
-        elif event==10: state='chars' if service else 'failed'
-        elif event==11 and data[4]==char: handle=data[2]
-        elif event==12: state='ready' if handle is not None else 'failed'
-        elif event==17: result=data[2]
-    def irq(event,data):
-        nonlocal irq_error,security_info
+    config=[]; trace=[]; target=None; conn=None; state='scan'
+    code=None; error=''; security=''; started=0; page=0
+    def irq(e,d):
+        nonlocal target,conn,state,code,error,security
         try:
-            if event==28:
-                security_info='28 E%d A%d B%d K%d'%(data[1],data[2],data[3],data[4])
-            return process(event,data)
+            if e!=5:
+                trace.append('E%d %d'%(e,time.ticks_ms()))
+                if len(trace)>24: trace.pop(0)
+            if e in (29,30): return store(e,d)
+            if e==5 and state=='scan':
+                at,addr,typ,rssi,adv=d
+                raw=bytes(adv); i=0
+                while i<len(raw):
+                    n=raw[i]
+                    if not n or i+n>=len(raw): break
+                    if raw[i+1] in (6,7) and bytes(uuid) in raw[i+2:i+n+1]:
+                        target=(at,bytes(addr)); state='found'; break
+                    i+=n+1
+            elif e==6 and state=='scan': state='retry'
+            elif e==7: conn=d[0]; state='wait'
+            elif e==8: state='done'; conn=None
+            elif e==31:
+                code=(d[0],d[1],d[2])
+                trace.append('31 H%d A%d'%(d[0],d[1]))
+                state='code'
+            elif e==28:
+                security='E%d A%d B%d K%d'%tuple(d[1:5])
+                state='done'
         except Exception as ex:
-            irq_error=str(ex)
-            return None
+            error=repr(ex); state='done'
+    def draw():
+        M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
+        if page==0:
+            rows=['BLE V0.6 '+state]+config[:4]+config[4:6]
+        else:
+            rows=['BLE V0.6 '+state,security,error[:38]]+trace[-3:]
+            if code is not None: rows.append('31: %06d A%d'%(code[2],code[1]))
+        for i,v in enumerate(rows[:7]): M5.Lcd.drawString(v[:39],4,3+i*17)
     try:
-        b.active(True); b.config(bond=True,mitm=True,le_secure=True,io=1); b.irq(irq); kb=MatrixKeyboard()
-        try: config_info='IO%s MITM%s SC%s'%(b.config('io'),b.config('mitm'),b.config('le_secure'))
-        except Exception: config_info='Config lectura no disponible'
-        state='retry'; pending=False; count=0; last=time.ticks_ms()
-        while True:
-            M5.update(); kb.tick()
-            if M5.BtnA.wasPressed(): return
-            if irq_error: raise RuntimeError('IRQ: '+irq_error)
-            if reject: raise RuntimeError('Emparejamiento no compatible')
-            if state=='pair':
-                state='wait'; pair_start=time.ticks_ms(); draw('Esperando seguridad Core2')
-            elif code is not None and not secure and state!='confirm_wait':
-                state='confirm_wait'; draw('%06d Y: SI / N: NO'%code)
-            elif state=='confirm_wait':
-                if kb.is_pressed():
-                    k=kb.get_key()
-                    if k in (89,121,78,110):
-                        state='wait'; code=None; b.gap_passkey(conn,4,int(k in (89,121)))
-            elif state=='retry':
-                if pair_start and not secure: raise RuntimeError('Emparejamiento interrumpido')
-                pending=False; result=None; target=None
-                draw('Buscando Core2...'); state='scan'; b.gap_scan(4000,30000,30000)
-            elif state=='found':
-                state='connecting'; b.gap_scan(None); b.gap_connect(*target)
-                draw('Conectando...')
-            elif state=='services':
-                state='wait'; b.gattc_discover_services(conn,uuid)
-            elif state=='chars':
-                state='wait'; b.gattc_discover_characteristics(conn,*service)
-            elif state=='failed':
-                raise RuntimeError('Servicio BLE no disponible')
-            elif state=='ready':
-                draw('Autenticado'); state='typing'
-            elif state=='typing' and secure:
-                if pending and result is not None:
-                    if result: raise RuntimeError('Error escritura BLE')
-                    pending=False; result=None; count+=1; draw('Teclas: '+str(count))
-                if pending and time.ticks_diff(time.ticks_ms(),last)>3000: raise RuntimeError('Sin respuesta BLE')
-                if not pending and kb.is_pressed():
-                    k=kb.get_key()
-                    if isinstance(k,int) and (k in (8,10,13,127) or 32<=k<=126):
-                        pending=True; result=None; last=time.ticks_ms()
-                        b.gattc_write(conn,handle,bytes((k,)),1)
-            if state=='wait' and not secure and pair_start and time.ticks_diff(time.ticks_ms(),pair_start)>40000:
-                raise RuntimeError('Tiempo seguridad agotado')
-            if state=='wait' and not secure and trace and shown!=trace[-1]:
-                shown=trace[-1]; draw('Emparejando...')
-            time.sleep_ms(20)
-    except Exception as ex:
-        draw(str(ex)[:35])
+        b.active(True); b.irq(irq)
+        for k,v in (('bond',True),('mitm',True),('le_secure',True),('io',1)):
+            try:
+                b.config(**{k:v})
+                try: config.append(k+'='+str(b.config(k)))
+                except Exception as ex: config.append(k+' set OK / '+str(ex)[:20])
+            except Exception as ex:
+                config.append(k+' SET FAIL '+str(ex)[:18]); error='Config failed'
+        config.append('pair:'+str(hasattr(b,'gap_pair')))
+        config.append('passkey:'+str(hasattr(b,'gap_passkey')))
+        draw(); time.sleep_ms(3500)
+        page=1
+        state='done' if error else 'retry'
+        last=0
         while True:
             M5.update()
             if M5.BtnA.wasPressed(): break
+            if state=='retry':
+                state='scan'; b.gap_scan(4000,30000,30000)
+            elif state=='found':
+                state='connecting'; started=time.ticks_ms(); b.gap_scan(None); b.gap_connect(*target)
+            elif state in ('wait','connecting') and time.ticks_diff(time.ticks_ms(),started)>45000:
+                error='Timeout'; state='done'
+            # Diagnostic only: never approve or send data.
+            if time.ticks_diff(time.ticks_ms(),last)>500:
+                last=time.ticks_ms()
+                if state in ('done','code'): page=(time.ticks_ms()//4000)%2
+                draw()
             time.sleep_ms(30)
     finally:
-        if kb is not None: kb.deinit()
+        try: b.gap_scan(None)
+        except Exception: pass
         try:
-            b.gap_scan(None)
             if conn is not None: b.gap_disconnect(conn)
         except Exception: pass
         b.active(False)
