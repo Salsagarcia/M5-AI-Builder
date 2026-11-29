@@ -138,23 +138,70 @@ def menu():
         else:
             screen('Fallo. Recuperando red guardada...'); auto(); choose('No se pudo conectar',[])
 
+
+# BLE bonding store; only native authenticated LE Secure Connections accepted.
+def bond_store(path):
+    import json,binascii,os
+    secrets={}
+    try:
+        with open(path) as f:
+            for t,k,v in json.load(f):
+                secrets[(t,binascii.unhexlify(k))]=binascii.unhexlify(v)
+    except OSError: pass
+    def save():
+        with open(path+'.new','w') as f:
+            json.dump([[t,binascii.hexlify(k).decode(),binascii.hexlify(v).decode()] for (t,k),v in secrets.items()],f)
+        os.rename(path+'.new',path)
+        if hasattr(os,'sync'): os.sync()
+    def event(e,d):
+        if e==29:
+            t,index,key=d
+            if key is None:
+                rows=[v for (typ,k),v in secrets.items() if typ==t]
+                return rows[index] if 0<=index<len(rows) else None
+            return secrets.get((t,bytes(key)))
+        if e==30:
+            t,k,v=d; k=(t,bytes(k))
+            if v is None:
+                if k not in secrets: return False
+                del secrets[k]
+            else: secrets[k]=bytes(v)
+            try: save(); return True
+            except Exception: return False
+    return event
+
 def ble_keyboard_test():
     import bluetooth
     b=bluetooth.BLE()
-    conn=None; queue=[]; value=''; dirty=True
+    conn=None; queue=[]; value=''; dirty=True; secure=False; code=None; reject=False
+    path='/flash/m5_ai_builder/ble_bonds.json'
+    if choose('Teclado BLE seguro',['Conectar','Olvidar emparejamientos'])==1:
+        if choose('Borrar claves BLE?',['Cancelar','Borrar'])==1:
+            try: os.remove(path)
+            except OSError: pass
+        return
+    store=bond_store(path)
     uuid=bluetooth.UUID('8c7d1001-91a2-4c36-b205-63d44a3a5010')
     char=bluetooth.UUID('8c7d1002-91a2-4c36-b205-63d44a3a5010')
     adv=b'\x02\x01\x06'+bytes((17,7))+bytes(uuid)
     try:
         b.active(True)
-        ((handle,),)=b.gatts_register_services(((uuid,((char,bluetooth.FLAG_WRITE),)),))
+        b.config(bond=True,mitm=True,le_secure=True,io=1)
+        ((handle,),)=b.gatts_register_services(((uuid,((char,bluetooth.FLAG_WRITE | 0x2000),)),))
         def irq(event,data):
-            nonlocal conn,dirty
+            nonlocal conn,dirty,secure,code,reject
+            if event in (29,30): return store(event,data)
+            if event==31 and data[0]==conn:
+                if data[1]==4: code=data[2]; dirty=True
+                else: reject=True
+            if event==28 and data[0]==conn:
+                secure=bool(data[1] and data[2] and data[3] and data[4]>=16); dirty=True
+                if not secure: reject=True
             if event==1:
-                conn=data[0]; dirty=True
+                conn=data[0]; secure=False; code=None; dirty=True
             elif event==2:
-                conn=None; queue.clear(); dirty=True
-            elif event==3 and data[0]==conn and data[1]==handle:
+                conn=None; secure=False; code=None; queue.clear(); dirty=True
+            elif event==3 and secure and data[0]==conn and data[1]==handle:
                 v=b.gatts_read(handle)
                 if len(v)==1 and len(queue)<32: queue.append(v[0])
         b.irq(irq)
@@ -163,6 +210,11 @@ def ble_keyboard_test():
         while True:
             M5.update()
             if M5.BtnA.wasPressed(): break
+            if reject and conn is not None:
+                reject=False; b.gap_disconnect(conn)
+            if code is not None and conn is not None:
+                if M5.BtnB.wasPressed(): b.gap_passkey(conn,4,1); code=None; dirty=True
+                elif M5.BtnC.wasPressed(): b.gap_passkey(conn,4,0); code=None; dirty=True
             if conn is None and not previous:
                 b.gap_advertise(100000,adv_data=adv); previous=True
             elif conn is not None: previous=False
@@ -173,8 +225,9 @@ def ble_keyboard_test():
                 elif 32<=k<=126 and len(value)<64: value+=chr(k)
                 dirty=True
             if dirty:
-                screen('TECLADO BLE - PRUEBA')
-                text('Conectado' if conn is not None else 'Buscando Cardputer...',8,40)
+                screen('BLE SEGURO - PRUEBA')
+                text('Autenticado' if secure else ('Emparejando...' if conn is not None else 'Buscando Cardputer...'),8,40)
+                if code is not None: text('%06d B: aceptar C: rechazar'%code,8,85)
                 text('NO introducir passwords',8,65)
                 text(value[:40],8,105); text(value[40:],8,125)
                 text('A: salir / ENTER: limpiar',8,200)
