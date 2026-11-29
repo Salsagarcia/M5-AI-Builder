@@ -41,11 +41,11 @@ def ejecutar():
     store=bond_store('/flash/ble_keyboard_bonds.json')
     def draw(s):
         M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-        for i,v in enumerate(['Remote Keyboard BLE V0.3',s]+[v[:38] for v in trace[-2:]]+['G0 salir']): M5.Lcd.drawString(v,4,8+i*24)
+        for i,v in enumerate(['Remote Keyboard BLE V0.4',s]+[v[:38] for v in trace[-2:]]+['G0 salir']): M5.Lcd.drawString(v,4,8+i*24)
     def irq(event,data):
         nonlocal target,conn,service,handle,state,result,code,secure,reject
         if event in (7,8,28,31):
-            trace.append(str(event)+':'+str(tuple(data[:5])))
+            trace.append('Evento '+str(event)+(' accion '+str(data[1]) if event==31 else ''))
             if len(trace)>4: trace.pop(0)
         if event in (29,30): return store(event,data)
         if event==31 and data[0]==conn:
@@ -81,7 +81,7 @@ def ejecutar():
             if M5.BtnA.wasPressed(): return
             if reject: raise RuntimeError('Emparejamiento no compatible')
             if state=='pair':
-                state='wait'; pair_start=time.ticks_ms(); draw('Emparejando...'); b.gap_pair(conn)
+                state='wait'; pair_start=time.ticks_ms(); draw('Esperando seguridad Core2')
             elif code is not None and not secure and state!='confirm_wait':
                 state='confirm_wait'; draw('%06d Y: SI / N: NO'%code)
             elif state=='confirm_wait':
@@ -114,6 +114,8 @@ def ejecutar():
                     if isinstance(k,int) and (k in (8,10,13,127) or 32<=k<=126):
                         pending=True; result=None; last=time.ticks_ms()
                         b.gattc_write(conn,handle,bytes((k,)),1)
+            if state=='wait' and not secure and pair_start and time.ticks_diff(time.ticks_ms(),pair_start)>40000:
+                raise RuntimeError('Tiempo seguridad agotado')
             if state=='wait' and not secure and trace and shown!=trace[-1]:
                 shown=trace[-1]; draw('Emparejando...')
             time.sleep_ms(20)
