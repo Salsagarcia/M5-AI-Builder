@@ -173,7 +173,7 @@ def bond_store(path):
 def ble_keyboard_test():
     import bluetooth
     b=bluetooth.BLE()
-    conn=None; queue=[]; value=''; dirty=True; secure=False; code=None; reject=False
+    conn=None; queue=[]; value=''; dirty=True; secure=False; code=None; reject=False; start_pair=False
     path='/flash/m5_ai_builder/ble_bonds.json'
     if choose('Teclado BLE seguro',['Conectar','Olvidar emparejamientos'])==1:
         if choose('Borrar claves BLE?',['Cancelar','Borrar'])==1:
@@ -189,7 +189,7 @@ def ble_keyboard_test():
         b.config(bond=True,mitm=True,le_secure=True,io=1)
         ((handle,),)=b.gatts_register_services(((uuid,((char,bluetooth.FLAG_WRITE | 0x2000),)),))
         def irq(event,data):
-            nonlocal conn,dirty,secure,code,reject
+            nonlocal conn,dirty,secure,code,reject,start_pair
             if event in (29,30): return store(event,data)
             if event==31 and data[0]==conn:
                 if data[1]==4: code=data[2]; dirty=True
@@ -198,9 +198,9 @@ def ble_keyboard_test():
                 secure=bool(data[1] and data[2] and data[3] and data[4]>=16); dirty=True
                 if not secure: reject=True
             if event==1:
-                conn=data[0]; secure=False; code=None; dirty=True
+                conn=data[0]; secure=False; code=None; dirty=True; start_pair=True
             elif event==2:
-                conn=None; secure=False; code=None; queue.clear(); dirty=True
+                conn=None; secure=False; code=None; queue.clear(); dirty=True; start_pair=False
             elif event==3 and secure and data[0]==conn and data[1]==handle:
                 v=b.gatts_read(handle)
                 if len(v)==1 and len(queue)<32: queue.append(v[0])
@@ -210,6 +210,9 @@ def ble_keyboard_test():
         while True:
             M5.update()
             if M5.BtnA.wasPressed(): break
+            if start_pair and conn is not None:
+                start_pair=False
+                b.gap_pair(conn)
             if reject and conn is not None:
                 reject=False; b.gap_disconnect(conn)
             if code is not None and conn is not None:
