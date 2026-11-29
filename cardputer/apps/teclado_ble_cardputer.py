@@ -37,16 +37,16 @@ def ejecutar():
     b=bluetooth.BLE(); kb=None
     uuid=bluetooth.UUID('8c7d1001-91a2-4c36-b205-63d44a3a5010')
     char=bluetooth.UUID('8c7d1002-91a2-4c36-b205-63d44a3a5010')
-    target=None; conn=None; service=None; handle=None; state='scan'; result=None; code=None; secure=False; reject=False; trace=[]; shown=''; pair_start=0
+    target=None; conn=None; service=None; handle=None; state='scan'; result=None; code=None; secure=False; reject=False; trace=[]; shown=''; pair_start=0; irq_error=None; security_info=''; config_info=''
     store=bond_store('/flash/ble_keyboard_bonds.json')
     def draw(s):
         M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-        for i,v in enumerate(['Remote Keyboard BLE V0.4',s]+[v[:38] for v in trace[-2:]]+['G0 salir']): M5.Lcd.drawString(v,4,8+i*24)
-    def irq(event,data):
+        for i,v in enumerate(['BLE V0.5 '+s[:25],config_info,security_info]+[v[:38] for v in trace[-3:]]+['G0 salir']): M5.Lcd.drawString(v[:39],4,3+i*18)
+    def process(event,data):
         nonlocal target,conn,service,handle,state,result,code,secure,reject
-        if event in (7,8,28,31):
-            trace.append('Evento '+str(event)+(' accion '+str(data[1]) if event==31 else ''))
-            if len(trace)>4: trace.pop(0)
+        if event!=5:
+            trace.append(str(time.ticks_ms())+' E'+str(event)+(' A'+str(data[1]) if event==31 else ''))
+            if len(trace)>16: trace.pop(0)
         if event in (29,30): return store(event,data)
         if event==31 and data[0]==conn:
             if data[1]==4: code=data[2]; state='confirm'
@@ -73,12 +73,24 @@ def ejecutar():
         elif event==11 and data[4]==char: handle=data[2]
         elif event==12: state='ready' if handle is not None else 'failed'
         elif event==17: result=data[2]
+    def irq(event,data):
+        nonlocal irq_error,security_info
+        try:
+            if event==28:
+                security_info='28 E%d A%d B%d K%d'%(data[1],data[2],data[3],data[4])
+            return process(event,data)
+        except Exception as ex:
+            irq_error=str(ex)
+            return None
     try:
         b.active(True); b.config(bond=True,mitm=True,le_secure=True,io=1); b.irq(irq); kb=MatrixKeyboard()
+        try: config_info='IO%s MITM%s SC%s'%(b.config('io'),b.config('mitm'),b.config('le_secure'))
+        except Exception: config_info='Config lectura no disponible'
         state='retry'; pending=False; count=0; last=time.ticks_ms()
         while True:
             M5.update(); kb.tick()
             if M5.BtnA.wasPressed(): return
+            if irq_error: raise RuntimeError('IRQ: '+irq_error)
             if reject: raise RuntimeError('Emparejamiento no compatible')
             if state=='pair':
                 state='wait'; pair_start=time.ticks_ms(); draw('Esperando seguridad Core2')
