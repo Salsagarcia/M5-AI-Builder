@@ -170,6 +170,14 @@ def bond_store(path):
             except Exception: return False
     return event
 
+def ble_apply_text(value, payload, limit=64):
+    # ASCII text and existing keyboard control bytes.
+    for k in payload:
+        if k in (8,127): value=value[:-1]
+        elif k in (10,13): value=''
+        elif 32<=k<=126 and len(value)<limit: value+=chr(k)
+    return value
+
 def ble_keyboard_test():
     import bluetooth
     b=bluetooth.BLE()
@@ -187,7 +195,9 @@ def ble_keyboard_test():
     try:
         b.active(True)
         b.config(bond=True,mitm=True,le_secure=True,io=1)
+        b.config(gap_name='M5-Core2')
         ((handle,),)=b.gatts_register_services(((uuid,((char,bluetooth.FLAG_WRITE | 0x2000),)),))
+        b.gatts_set_buffer(handle,128,False)
         def irq(event,data):
             nonlocal conn,dirty,secure,code,reject,start_pair
             if event in (29,30): return store(event,data)
@@ -203,9 +213,9 @@ def ble_keyboard_test():
                 conn=None; secure=False; code=None; queue.clear(); dirty=True; start_pair=False
             elif event==3 and secure and data[0]==conn and data[1]==handle:
                 v=b.gatts_read(handle)
-                if len(v)==1 and len(queue)<32: queue.append(v[0])
+                if 0<len(v)<=128 and len(queue)<8: queue.append(bytes(v))
         b.irq(irq)
-        b.gap_advertise(100000,adv_data=adv)
+        b.gap_advertise(100000,adv_data=adv,resp_data=b'\x09\x09M5-Core2')
         previous=False
         while True:
             M5.update()
@@ -222,14 +232,11 @@ def ble_keyboard_test():
                 b.gap_advertise(100000,adv_data=adv); previous=True
             elif conn is not None: previous=False
             while queue:
-                k=queue.pop(0)
-                if k in (8,127): value=value[:-1]
-                elif k in (10,13): value=''
-                elif 32<=k<=126 and len(value)<64: value+=chr(k)
+                value=ble_apply_text(value,queue.pop(0))
                 dirty=True
             if dirty:
                 screen('BLE SEGURO - PRUEBA')
-                text('Autenticado' if secure else ('Emparejando...' if conn is not None else 'Buscando Cardputer...'),8,40)
+                text('Autenticado' if secure else ('Emparejando...' if conn is not None else 'Esperando teclado BLE...'),8,40)
                 if code is not None: text('%06d B: aceptar C: rechazar'%code,8,85)
                 text('NO introducir passwords',8,65)
                 text(value[:40],8,105); text(value[40:],8,125)
