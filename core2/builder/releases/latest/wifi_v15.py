@@ -143,7 +143,7 @@ def menu():
 def bond_store(path):
     import json,binascii,os
     secrets={}
-    stats={'loaded':0,'saved':0,'get':0,'hit':0,'error':'','generation':0}
+    stats={'loaded':0,'saved':0,'get':0,'hit':0,'error':'','generation':0,'types':'-','ops':[],'security':'-','reason':'-'}
     def read(p):
         with open(p) as f: obj=json.load(f)
         gen,rows=(obj['generation'],obj['keys']) if isinstance(obj,dict) else (0,obj)
@@ -155,7 +155,15 @@ def bond_store(path):
                 secrets=rows; stats['generation']=gen
         except OSError: pass
         except Exception: stats['error']='Lectura invalida'
+    def types():
+        counts={}
+        for t,k in secrets: counts[t]=counts.get(t,0)+1
+        stats['types']=','.join('%s:%s'%(t,counts[t]) for t in sorted(counts)) or '-'
+    def log(op):
+        stats['ops'].append(op)
+        if len(stats['ops'])>5: stats['ops'].pop(0)
     stats['loaded']=len(secrets)
+    types()
     def save():
         gen=stats['generation']+1
         p=path+'.'+str(gen%2)
@@ -175,6 +183,7 @@ def bond_store(path):
                     v=rows[index] if 0<=index<len(rows) else None
                 else: v=secrets.get((t,bytes(key)))
                 if v is not None: stats['hit']+=1
+                log('G%d%s'%(t,'+' if v is not None else '-'))
                 return v
             if e==30:
                 t,k,v=d; k=(t,bytes(k))
@@ -183,10 +192,12 @@ def bond_store(path):
                     if k not in secrets: return False
                     del secrets[k]
                 else: secrets[k]=bytes(v)
-                try: save(); return True
+                try:
+                    save(); types(); log('S%d%s'%(t,'-' if v is None else '+')); return True
                 except Exception:
                     if old is None: secrets.pop(k,None)
                     else: secrets[k]=old
+                    log('S%d!'%t)
                     raise
         except Exception as ex:
             stats['error']='Claves: '+str(ex)[:24]
@@ -233,11 +244,15 @@ def ble_keyboard_test():
                 return result
             if event==31 and data[0]==conn:
                 if data[1]==4: code=data[2]; dirty=True
-                else: reject=True
-            if event==28 and data[0]==conn:
-                secure=bool(data[1] and data[2] and data[3] and data[4]>=16); dirty=True
-                if not secure: reject=True
-                else: start_pair=False
+                else: reject=True; stats['reason']='Accion PIN %d'%data[1]
+            if event==28:
+                stats['security']='E%d A%d B%d K%d'%(data[1],data[2],data[3],data[4])
+                dirty=True
+                if data[0]==conn:
+                    secure=bool(data[1] and data[2] and data[3] and data[4]>=16)
+                    if not secure: reject=True; stats['reason']='Seguridad insuficiente'
+                    else: start_pair=False; stats['reason']='OK'
+                else: stats['reason']='Evento sin conexion'
             if event==1:
                 reject=False; conn=data[0]; secure=False; code=None; dirty=True; start_pair=True; pair_at=time.ticks_ms()
             elif event==2:
@@ -283,13 +298,14 @@ def ble_keyboard_test():
                 screen('BLE SEGURO - PRUEBA')
                 text('Autenticado' if secure else ('Emparejando...' if conn is not None else 'Esperando teclado BLE...'),8,40)
                 if code is not None: text('%06d B: aceptar C: rechazar'%code,8,85)
-                text('NO introducir passwords',8,65)
-                text(value[:40],8,105); text(value[40:],8,125)
-                text('Claves: %d / guardados: %d'%(stats['loaded'],stats['saved']),8,150)
-                text('Consultas: %d / aciertos: %d'%(stats['get'],stats['hit']),8,165)
-                text(stats['error'],8,180)
-                text('IRQ '+('pre' if early else 'post')+' '+identity,8,195)
-                text('E: '+','.join(str(e) for e in events[-8:]),8,210)
+                text('NO introducir passwords',8,60)
+                text(value[:40],8,100); text(value[40:],8,115)
+                text('C%d S%d G%d H%d'%(stats['loaded'],stats['saved'],stats['get'],stats['hit']),8,130)
+                text('Tipos: '+stats['types'],8,145)
+                text(' '.join(stats['ops']),8,160)
+                text(stats['security']+' '+stats['reason'],8,175)
+                text(stats['error'] or ('IRQ '+('pre' if early else 'post')+' '+identity),8,190)
+                text('E: '+','.join(str(e) for e in events[-8:]),8,205)
                 text('A: salir',8,225)
                 dirty=False
             time.sleep_ms(30)
