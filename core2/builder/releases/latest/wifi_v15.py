@@ -143,7 +143,7 @@ def menu():
 def bond_store(path):
     import json,binascii,os
     secrets={}
-    stats={'loaded':0,'saved':0,'get':0,'hit':0,'error':'','generation':0,'types':'-','ops':[],'security':'-','reason':'-'}
+    stats={'loaded':0,'saved':0,'get':0,'hit':0,'error':'','pending':False,'generation':0,'types':'-','ops':[],'security':'-','reason':'-'}
     def read(p):
         with open(p) as f: obj=json.load(f)
         gen,rows=(obj['generation'],obj['keys']) if isinstance(obj,dict) else (0,obj)
@@ -193,7 +193,7 @@ def bond_store(path):
                     del secrets[k]
                 else: secrets[k]=bytes(v)
                 try:
-                    save(); types(); log('S%d%s'%(t,'-' if v is None else '+')); return True
+                    stats['pending']=True; types(); log('S%d%s'%(t,'-' if v is None else '+')); return True
                 except Exception:
                     if old is None: secrets.pop(k,None)
                     else: secrets[k]=old
@@ -202,7 +202,16 @@ def bond_store(path):
         except Exception as ex:
             stats['error']='Claves: '+str(ex)[:24]
             return False if e==30 else None
-    return event,stats
+    def flush():
+        if not stats['pending']: return True
+        try:
+            stats['pending']=False
+            save()
+            return True
+        except Exception as ex:
+            stats['pending']=True; stats['error']='Disco: '+str(ex)[:23]
+            return False
+    return event,stats,flush
 
 def ble_apply_text(value, payload, limit=64):
     # ASCII text and existing keyboard control bytes.
@@ -226,14 +235,14 @@ def ble_keyboard_test():
                 except OSError: pass
             if hasattr(os,'sync'): os.sync()
         return
-    store,stats=bond_store(path)
+    store,stats,flush=bond_store(path)
     uuid=bluetooth.UUID('8c7d1001-91a2-4c36-b205-63d44a3a5010')
     char=bluetooth.UUID('8c7d1002-91a2-4c36-b205-63d44a3a5010')
     adv=b'\x02\x01\x06'+bytes((17,7))+bytes(uuid)
     try:
-        events=[]; handle=None; early=True; identity='?'; pair_at=0
+        events=[]; handle=None; early=True; identity='?'; pair_at=0; connected_at=0
         def irq(event,data):
-            nonlocal conn,dirty,secure,code,reject,start_pair,pair_at
+            nonlocal conn,dirty,secure,code,reject,start_pair,pair_at,connected_at
             if event in (1,2,28,29,30,31):
                 events.append(event)
                 if len(events)>12: events.pop(0)
@@ -250,11 +259,11 @@ def ble_keyboard_test():
                 dirty=True
                 if data[0]==conn:
                     secure=bool(data[1] and data[2] and data[3] and data[4]>=16)
-                    if not secure: reject=True; stats['reason']='Seguridad insuficiente'
+                    if not secure: stats['reason']='Esperando seguridad'
                     else: start_pair=False; stats['reason']='OK'
                 else: stats['reason']='Evento sin conexion'
             if event==1:
-                reject=False; conn=data[0]; secure=False; code=None; dirty=True; start_pair=True; pair_at=time.ticks_ms()
+                reject=False; conn=data[0]; secure=False; code=None; dirty=True; start_pair=True; pair_at=time.ticks_ms(); connected_at=pair_at
             elif event==2:
                 reject=False; conn=None; secure=False; code=None; queue.clear(); dirty=True; start_pair=False
             elif event==3 and secure and data[0]==conn and data[1]==handle:
@@ -278,11 +287,16 @@ def ble_keyboard_test():
         while True:
             M5.update()
             if M5.BtnA.wasPressed(): break
-            if start_pair and conn is not None and time.ticks_diff(time.ticks_ms(),pair_at)>=1500:
+            if start_pair and conn is not None and time.ticks_diff(time.ticks_ms(),pair_at)>=6000 and code is None:
                 start_pair=False
                 try: b.gap_pair(conn)
                 except Exception as ex:
                     stats['error']='Pair: '+str(ex)[:22]; dirty=True
+            if stats['pending']:
+                if not flush(): reject=True; secure=False
+                dirty=True
+            if conn is not None and not secure and time.ticks_diff(time.ticks_ms(),connected_at)>45000:
+                stats['reason']='Tiempo seguridad'; reject=True; dirty=True
             if reject and conn is not None:
                 reject=False; b.gap_disconnect(conn)
             if code is not None and conn is not None:
@@ -317,3 +331,4 @@ def ble_keyboard_test():
             if conn is not None: b.gap_disconnect(conn)
         except Exception: pass
         b.active(False)
+        flush()
