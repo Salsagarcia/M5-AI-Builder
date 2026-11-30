@@ -220,13 +220,13 @@ def ble_keyboard_test():
     char=bluetooth.UUID('8c7d1002-91a2-4c36-b205-63d44a3a5010')
     adv=b'\x02\x01\x06'+bytes((17,7))+bytes(uuid)
     try:
-        b.active(True)
-        b.config(bond=True,mitm=True,le_secure=True,io=1)
-        b.config(gap_name='M5-Core2')
-        ((handle,),)=b.gatts_register_services(((uuid,((char,bluetooth.FLAG_WRITE | 0x2000),)),))
-        b.gatts_set_buffer(handle,128,False)
+        events=[]; handle=None; early=True; identity='?'; pair_at=0
         def irq(event,data):
-            nonlocal conn,dirty,secure,code,reject,start_pair
+            nonlocal conn,dirty,secure,code,reject,start_pair,pair_at
+            if event in (1,2,28,29,30,31):
+                events.append(event)
+                if len(events)>12: events.pop(0)
+                dirty=True
             if event in (29,30):
                 result=store(event,data); dirty=True
                 if event==30 and not result and stats['error']: reject=True
@@ -239,21 +239,35 @@ def ble_keyboard_test():
                 if not secure: reject=True
                 else: start_pair=False
             if event==1:
-                conn=data[0]; secure=False; code=None; dirty=True; start_pair=True
+                reject=False; conn=data[0]; secure=False; code=None; dirty=True; start_pair=True; pair_at=time.ticks_ms()
             elif event==2:
-                conn=None; secure=False; code=None; queue.clear(); dirty=True; start_pair=False
+                reject=False; conn=None; secure=False; code=None; queue.clear(); dirty=True; start_pair=False
             elif event==3 and secure and data[0]==conn and data[1]==handle:
                 v=b.gatts_read(handle)
                 if 0<len(v)<=128 and len(queue)<8: queue.append(bytes(v))
+        try: b.irq(irq)
+        except Exception: early=False
+        b.active(True)
         b.irq(irq)
+        try:
+            b.config(addr_mode=0)
+            import binascii
+            identity=binascii.hexlify(b.config('mac')[1]).decode()
+        except Exception: identity='No disponible'
+        b.config(bond=True,mitm=True,le_secure=True,io=1)
+        b.config(gap_name='M5-Core2')
+        ((handle,),)=b.gatts_register_services(((uuid,((char,bluetooth.FLAG_WRITE | 0x2000),)),))
+        b.gatts_set_buffer(handle,128,False)
         b.gap_advertise(100000,adv_data=adv,resp_data=b'\x09\x09M5-Core2')
         previous=False
         while True:
             M5.update()
             if M5.BtnA.wasPressed(): break
-            if start_pair and conn is not None:
+            if start_pair and conn is not None and time.ticks_diff(time.ticks_ms(),pair_at)>=1500:
                 start_pair=False
-                b.gap_pair(conn)
+                try: b.gap_pair(conn)
+                except Exception as ex:
+                    stats['error']='Pair: '+str(ex)[:22]; dirty=True
             if reject and conn is not None:
                 reject=False; b.gap_disconnect(conn)
             if code is not None and conn is not None:
@@ -274,7 +288,9 @@ def ble_keyboard_test():
                 text('Claves: %d / guardados: %d'%(stats['loaded'],stats['saved']),8,150)
                 text('Consultas: %d / aciertos: %d'%(stats['get'],stats['hit']),8,165)
                 text(stats['error'],8,180)
-                text('A: salir / ENTER: limpiar',8,200)
+                text('IRQ '+('pre' if early else 'post')+' '+identity,8,195)
+                text('E: '+','.join(str(e) for e in events[-8:]),8,210)
+                text('A: salir',8,225)
                 dirty=False
             time.sleep_ms(30)
     except Exception as ex:
