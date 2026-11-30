@@ -143,32 +143,55 @@ def menu():
 def bond_store(path):
     import json,binascii,os
     secrets={}
-    try:
-        with open(path) as f:
-            for t,k,v in json.load(f):
-                secrets[(t,binascii.unhexlify(k))]=binascii.unhexlify(v)
-    except OSError: pass
+    stats={'loaded':0,'saved':0,'get':0,'hit':0,'error':'','generation':0}
+    def read(p):
+        with open(p) as f: obj=json.load(f)
+        gen,rows=(obj['generation'],obj['keys']) if isinstance(obj,dict) else (0,obj)
+        return gen,{(t,binascii.unhexlify(k)):binascii.unhexlify(v) for t,k,v in rows}
+    for p in (path,path+'.0',path+'.1'):
+        try:
+            gen,rows=read(p)
+            if gen>=stats['generation']:
+                secrets=rows; stats['generation']=gen
+        except OSError: pass
+        except Exception: stats['error']='Lectura invalida'
+    stats['loaded']=len(secrets)
     def save():
-        with open(path+'.new','w') as f:
-            json.dump([[t,binascii.hexlify(k).decode(),binascii.hexlify(v).decode()] for (t,k),v in secrets.items()],f)
-        os.rename(path+'.new',path)
+        gen=stats['generation']+1
+        p=path+'.'+str(gen%2)
+        with open(p,'w') as f:
+            json.dump({'generation':gen,'keys':[[t,binascii.hexlify(k).decode(),binascii.hexlify(v).decode()] for (t,k),v in secrets.items()]},f)
         if hasattr(os,'sync'): os.sync()
+        g,rows=read(p)
+        if g!=gen or rows!=secrets: raise ValueError('Verificacion')
+        stats['generation']=gen; stats['saved']+=1
     def event(e,d):
-        if e==29:
-            t,index,key=d
-            if key is None:
-                rows=[v for (typ,k),v in secrets.items() if typ==t]
-                return rows[index] if 0<=index<len(rows) else None
-            return secrets.get((t,bytes(key)))
-        if e==30:
-            t,k,v=d; k=(t,bytes(k))
-            if v is None:
-                if k not in secrets: return False
-                del secrets[k]
-            else: secrets[k]=bytes(v)
-            try: save(); return True
-            except Exception: return False
-    return event
+        try:
+            if e==29:
+                t,index,key=d
+                stats['get']+=1
+                if key is None:
+                    rows=[v for (typ,k),v in secrets.items() if typ==t]
+                    v=rows[index] if 0<=index<len(rows) else None
+                else: v=secrets.get((t,bytes(key)))
+                if v is not None: stats['hit']+=1
+                return v
+            if e==30:
+                t,k,v=d; k=(t,bytes(k))
+                old=secrets.get(k)
+                if v is None:
+                    if k not in secrets: return False
+                    del secrets[k]
+                else: secrets[k]=bytes(v)
+                try: save(); return True
+                except Exception:
+                    if old is None: secrets.pop(k,None)
+                    else: secrets[k]=old
+                    raise
+        except Exception as ex:
+            stats['error']='Claves: '+str(ex)[:24]
+            return False if e==30 else None
+    return event,stats
 
 def ble_apply_text(value, payload, limit=64):
     # ASCII text and existing keyboard control bytes.
@@ -183,12 +206,16 @@ def ble_keyboard_test():
     b=bluetooth.BLE()
     conn=None; queue=[]; value=''; dirty=True; secure=False; code=None; reject=False; start_pair=False
     path='/flash/m5_ai_builder/ble_bonds.json'
-    if choose('Teclado BLE seguro',['Conectar','Olvidar emparejamientos'])==1:
+    choice=choose('Teclado BLE seguro',['Conectar','Olvidar emparejamientos'])
+    if choice is None: return
+    if choice==1:
         if choose('Borrar claves BLE?',['Cancelar','Borrar'])==1:
-            try: os.remove(path)
-            except OSError: pass
+            for p in (path,path+'.0',path+'.1',path+'.new'):
+                try: os.remove(p)
+                except OSError: pass
+            if hasattr(os,'sync'): os.sync()
         return
-    store=bond_store(path)
+    store,stats=bond_store(path)
     uuid=bluetooth.UUID('8c7d1001-91a2-4c36-b205-63d44a3a5010')
     char=bluetooth.UUID('8c7d1002-91a2-4c36-b205-63d44a3a5010')
     adv=b'\x02\x01\x06'+bytes((17,7))+bytes(uuid)
@@ -200,13 +227,17 @@ def ble_keyboard_test():
         b.gatts_set_buffer(handle,128,False)
         def irq(event,data):
             nonlocal conn,dirty,secure,code,reject,start_pair
-            if event in (29,30): return store(event,data)
+            if event in (29,30):
+                result=store(event,data); dirty=True
+                if event==30 and not result and stats['error']: reject=True
+                return result
             if event==31 and data[0]==conn:
                 if data[1]==4: code=data[2]; dirty=True
                 else: reject=True
             if event==28 and data[0]==conn:
                 secure=bool(data[1] and data[2] and data[3] and data[4]>=16); dirty=True
                 if not secure: reject=True
+                else: start_pair=False
             if event==1:
                 conn=data[0]; secure=False; code=None; dirty=True; start_pair=True
             elif event==2:
@@ -229,7 +260,7 @@ def ble_keyboard_test():
                 if M5.BtnB.wasPressed(): b.gap_passkey(conn,4,1); code=None; dirty=True
                 elif M5.BtnC.wasPressed(): b.gap_passkey(conn,4,0); code=None; dirty=True
             if conn is None and not previous:
-                b.gap_advertise(100000,adv_data=adv); previous=True
+                b.gap_advertise(100000,adv_data=adv,resp_data=b'\x09\x09M5-Core2'); previous=True
             elif conn is not None: previous=False
             while queue:
                 value=ble_apply_text(value,queue.pop(0))
@@ -240,6 +271,9 @@ def ble_keyboard_test():
                 if code is not None: text('%06d B: aceptar C: rechazar'%code,8,85)
                 text('NO introducir passwords',8,65)
                 text(value[:40],8,105); text(value[40:],8,125)
+                text('Claves: %d / guardados: %d'%(stats['loaded'],stats['saved']),8,150)
+                text('Consultas: %d / aciertos: %d'%(stats['get'],stats['hit']),8,165)
+                text(stats['error'],8,180)
                 text('A: salir / ENTER: limpiar',8,200)
                 dirty=False
             time.sleep_ms(30)
