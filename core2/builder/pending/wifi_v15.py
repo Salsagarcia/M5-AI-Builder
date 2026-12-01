@@ -332,3 +332,118 @@ def ble_keyboard_test():
         except Exception: pass
         b.active(False)
         flush()
+
+
+# Experimental application-layer PSK channel. No native BLE bonding.
+# Protocol M5L1: fresh 16-byte challenge, AES-CTR + HMAC-SHA256 (encrypt then MAC).
+def ble_psk_test():
+    import bluetooth, binascii, hashlib
+    try: import cryptolib as crypto
+    except ImportError: import ucryptolib as crypto
+    path='/flash/m5_ai_builder/ble_psk_v1.bin'
+    def sha(x): return hashlib.sha256(x).digest()
+    def mac(k,m):
+        k=k+bytes(64-len(k))
+        return sha(bytes(x^92 for x in k)+sha(bytes(x^54 for x in k)+m))
+    def equal(a,b):
+        if len(a)!=len(b): return False
+        d=0
+        for x,y in zip(a,b): d|=x^y
+        return d==0
+    def loadkey():
+        try:
+            with open(path,'rb') as f: k=f.read()
+            if len(k)==32: return k
+        except OSError: pass
+        return None
+    choice=choose('BLE propio - experimental',['Conectar','Crear nueva clave','Borrar clave'])
+    if choice is None: return
+    if choice==2:
+        if choose('Revocar clave?',['Cancelar','Borrar'])==1:
+            try: os.remove(path)
+            except OSError: pass
+            if hasattr(os,'sync'): os.sync()
+        return
+    key=loadkey()
+    if choice==1:
+        if choose('Sustituir clave anterior?',['Cancelar','Crear'])!=1: return
+        key=os.urandom(32)
+        with open(path,'wb') as f: f.write(key)
+        if hasattr(os,'sync'): os.sync()
+        if loadkey()!=key: raise ValueError('Clave no guardada')
+        h=binascii.hexlify(key).decode()
+        screen('CLAVE PRIVADA - NO COMPARTIR')
+        for i in range(4): text(h[i*16:(i+1)*16],8,45+25*i)
+        text('Anotar en privado. Tocar para salir.',8,180)
+        touch()
+        return
+    if key is None:
+        choose('Crear clave primero',[]); return
+    # Verify required crypto primitive before opening radio.
+    if crypto.aes(bytes(16),1).encrypt(bytes(16))!=binascii.unhexlify('66e94bd4ef8a2c3b884cfa59ca342b2e'):
+        raise ValueError('AES self-test')
+    b=bluetooth.BLE()
+    service=bluetooth.UUID('8c7d1101-91a2-4c36-b205-63d44a3a5010')
+    readid=bluetooth.UUID('8c7d1102-91a2-4c36-b205-63d44a3a5010')
+    writeid=bluetooth.UUID('8c7d1103-91a2-4c36-b205-63d44a3a5010')
+    adv=b'\x02\x01\x06'+bytes((17,7))+bytes(service)
+    conn=None; queue=[]; challenge=None; seq=0; value=''; status='Esperando cliente M5L1'; dirty=True
+    rh=None; wh=None; failures=0; restart=True
+    def irq(e,d):
+        nonlocal conn,challenge,seq,dirty,status,failures,restart,value
+        if e==1:
+            conn=d[0]; challenge=None; seq=0; failures=0; queue.clear(); value=''; dirty=True
+        elif e==2:
+            conn=None; challenge=None; queue.clear(); restart=True; dirty=True; status='Esperando cliente M5L1'
+        elif e==3 and d[0]==conn and d[1]==wh and challenge is not None:
+            v=b.gatts_read(wh)
+            if 21<=len(v)<=84 and len(queue)<4: queue.append(bytes(v))
+    try:
+        b.active(True); b.irq(irq)
+        b.config(bond=False,mitm=False,le_secure=True,gap_name='M5-Core2-L')
+        ((rh,wh),)=b.gatts_register_services(((service,((readid,bluetooth.FLAG_READ),(writeid,bluetooth.FLAG_WRITE))),))
+        b.gatts_set_buffer(wh,84,False)
+        while True:
+            M5.update()
+            if M5.BtnA.wasPressed(): break
+            if conn is None and restart:
+                restart=False
+                b.gatts_write(rh,b'')
+                b.gap_advertise(100000,adv_data=adv)
+            if conn is not None and challenge is None:
+                challenge=os.urandom(16)
+                b.gatts_write(rh,challenge)
+                status='Reto listo - esperando mensaje'; dirty=True
+            while queue and conn is not None:
+                packet=queue.pop(0)
+                n=challenge
+                if n is None: break
+                header=packet[:4]; ct=packet[4:-16]; tag=packet[-16:]
+                enc=mac(key,b'M5L1 enc'+n)[:16]
+                auth=mac(key,b'M5L1 mac'+n)
+                if int.from_bytes(header,'big')!=seq or not equal(tag,mac(auth,b'M5L1 data'+n+header+ct)[:16]):
+                    failures+=1; status='Mensaje rechazado'; dirty=True
+                    if failures>=3: b.gap_disconnect(conn); break
+                    continue
+                aes=crypto.aes(enc,1)
+                plain=bytearray()
+                for i in range(0,len(ct),16):
+                    stream=aes.encrypt(header+(i//16).to_bytes(4,'big')+bytes(8))
+                    plain.extend(bytes(x^y for x,y in zip(ct[i:i+16],stream)))
+                if conn is None or challenge!=n: break
+                seq+=1
+                value=ble_apply_text(value,plain)
+                status='M5L1 autenticado: %d'%seq; dirty=True
+            if dirty:
+                screen('BLE PROPIO M5L1 - PRUEBA')
+                text(status,8,40); text('NO introducir passwords',8,65)
+                text(value[:40],8,100); text(value[40:],8,125)
+                text('Rechazos: %d'%failures,8,165); text('A: salir',8,210)
+                dirty=False
+            time.sleep_ms(30)
+    finally:
+        try:
+            b.gap_advertise(None)
+            if conn is not None: b.gap_disconnect(conn)
+        except Exception: pass
+        b.active(False)
