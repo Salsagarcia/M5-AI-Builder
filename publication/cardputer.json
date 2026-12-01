@@ -1,10 +1,1 @@
-{
-  "schema": 1,
-  "items": [
-    {
-      "kind": "app",
-      "name": "teclado_ble_cardputer",
-      "version": "0.6"
-    }
-  ]
-}
+{"schema":1,"items":[{"kind":"app","name":"teclado_m5l1_cardputer","version":"0.1"}]}
