@@ -1,0 +1,118 @@
+import M5,time,bluetooth,os,binascii,hashlib
+from m5lib_textinput import read_text
+try: import cryptolib as crypto
+except ImportError: import ucryptolib as crypto
+PATH='/flash/m5l1_peer.key'
+def sha(x): return hashlib.sha256(x).digest()
+def mac(k,m):
+    k=k+bytes(64-len(k))
+    return sha(bytes(x^92 for x in k)+sha(bytes(x^54 for x in k)+m))
+def load():
+    try:
+        with open(PATH,'rb') as f: k=f.read()
+        if len(k)==32: return k
+    except OSError: pass
+    return None
+def draw(a,b='',c=''):
+    M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
+    for i,s in enumerate(('M5L1 V0.1',a,b,c,'G0 salir')):
+        M5.Lcd.drawString(s[:36],4,5+i*24)
+def ejecutar():
+    M5.begin()
+    choice=read_text('1 conectar 2 clave 3 borrar','1',1,'123')
+    if choice is None: return
+    if choice=='3':
+        if read_text('Borrar clave? S/N','N',1,'SNsn') in ('S','s'):
+            try: os.remove(PATH)
+            except OSError: pass
+            if hasattr(os,'sync'): os.sync()
+        return
+    if choice=='2':
+        h=read_text('Clave privada 64 hex (visible)','',64,'0123456789abcdefABCDEF',lambda s:len(s)==64)
+        if h is None: return
+        k=binascii.unhexlify(h)
+        with open(PATH,'wb') as f: f.write(k)
+        if hasattr(os,'sync'): os.sync()
+        if load()!=k: raise ValueError('Clave no guardada')
+    key=load()
+    if key is None:
+        draw('Crear clave primero'); time.sleep_ms(2000); return
+    if crypto.aes(bytes(16),1).encrypt(bytes(16))!=binascii.unhexlify('66e94bd4ef8a2c3b884cfa59ca342b2e'): raise ValueError('AES')
+    b=bluetooth.BLE()
+    u=bluetooth.UUID('8c7d1101-91a2-4c36-b205-63d44a3a5010')
+    ur=bluetooth.UUID('8c7d1102-91a2-4c36-b205-63d44a3a5010')
+    uw=bluetooth.UUID('8c7d1103-91a2-4c36-b205-63d44a3a5010')
+    state='scan'; target=None; conn=None; bounds=None; rh=None; wh=None; mtu=23; nonce=None; result=None; seq=0
+    def irq(e,d):
+        nonlocal state,target,conn,bounds,rh,wh,mtu,nonce,result
+        if e==5 and state=='scan':
+            at,addr,typ,rssi,adv=d
+            raw=bytes(adv); i=0
+            while i<len(raw):
+                n=raw[i]
+                if not n or i+n>=len(raw): break
+                if raw[i+1] in (6,7) and bytes(u) in raw[i+2:i+n+1]:
+                    target=(at,bytes(addr)); state='found'; break
+                i+=n+1
+        elif e==6 and state=='scan': state='not found'
+        elif e==7: conn=d[0]; state='connected'
+        elif e==8: conn=None; state='disconnected'
+        elif e==9 and d[3]==u: bounds=(d[1],d[2])
+        elif e==10: state='service done' if bounds and d[1]==0 else 'service error'
+        elif e==11:
+            if d[4]==ur: rh=d[2]
+            elif d[4]==uw: wh=d[2]
+        elif e==12: state='chars done' if rh and wh and d[1]==0 else 'chars error'
+        elif e==21: mtu=d[1]; state='mtu done'
+        elif e==15 and d[1]==rh: nonce=bytes(d[2])
+        elif e==16: state='read done' if d[2]==0 else 'read error'
+        elif e==17: result=d[2]
+    def wait(states,ms=8000):
+        start=time.ticks_ms()
+        while state not in states:
+            M5.update()
+            if M5.BtnA.wasPressed() or state=='disconnected' or time.ticks_diff(time.ticks_ms(),start)>ms: raise ValueError(state+' timeout/cancel')
+            time.sleep_ms(20)
+    try:
+        b.active(True); b.irq(irq); b.config(bond=False,mitm=False,mtu=100)
+        draw('Buscando Core2 M5L1'); b.gap_scan(6000,30000,30000)
+        wait(('found','not found'))
+        if state!='found': raise ValueError('Core2 no encontrado')
+        b.gap_scan(None); state='connecting'; b.gap_connect(*target); wait(('connected',))
+        state='service'; b.gattc_discover_services(conn); wait(('service done','service error'))
+        if state!='service done': raise ValueError(state)
+        state='chars'; b.gattc_discover_characteristics(conn,*bounds); wait(('chars done','chars error'))
+        if state!='chars done': raise ValueError(state)
+        state='mtu'; b.gattc_exchange_mtu(conn); wait(('mtu done',))
+        if mtu<24: raise ValueError('MTU insuficiente')
+        state='read'; b.gattc_read(conn,rh); wait(('read done','read error'))
+        if state!='read done' or nonce is None or len(nonce)!=16: raise ValueError('Reto invalido')
+        enc=mac(key,b'M5L1 enc'+nonce)[:16]; auth=mac(key,b'M5L1 mac'+nonce)
+        while conn is not None:
+            msg=read_text('Texto prueba - ENTER envia','',64)
+            if msg is None or conn is None: break
+            raw=msg.encode()
+            size=min(64,mtu-23)
+            for off in range(0,len(raw),size):
+                part=raw[off:off+size]; header=seq.to_bytes(4,'big'); aes=crypto.aes(enc,1); ct=bytearray()
+                for i in range(0,len(part),16):
+                    stream=aes.encrypt(header+(i//16).to_bytes(4,'big')+bytes(8))
+                    ct.extend(bytes(x^y for x,y in zip(part[i:i+16],stream)))
+                ct=bytes(ct); packet=header+ct+mac(auth,b'M5L1 data'+nonce+header+ct)[:16]
+                result=None; b.gattc_write(conn,wh,packet,1)
+                start=time.ticks_ms()
+                while result is None and conn is not None and time.ticks_diff(time.ticks_ms(),start)<5000:
+                    M5.update(); time.sleep_ms(20)
+                if result!=0: raise ValueError('Escritura BLE fallida')
+                seq+=1; time.sleep_ms(100)
+            draw('Enviado por BLE','Verificar pantalla Core2','Sin ACK autenticado'); time.sleep_ms(1200)
+    except Exception as ex:
+        draw('Error',str(ex)); time.sleep_ms(3500)
+    finally:
+        try: b.gap_scan(None)
+        except Exception: pass
+        try:
+            if conn is not None: b.gap_disconnect(conn)
+        except Exception: pass
+        b.active(False)
+if __name__=='__main__': ejecutar()
