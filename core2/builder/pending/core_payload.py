@@ -27,7 +27,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.16j", 250, 17)
+        texto("V0.16l", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -114,7 +114,7 @@ def iniciar():
             machine.reset()
         zonas = dibujar()
     anterior = False
-    print("M5-AI Builder V0.16j iniciado")
+    print("M5-AI Builder V0.16l iniciado")
     while True:
         M5.update()
         if M5.BtnA.wasPressed():
@@ -135,9 +135,10 @@ def iniciar():
                 if 12 <= x <= 155:
                     try:
                         import wifi_v15
-                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE"])
+                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental"])
                         if k==0: wifi_v15.menu()
                         elif k==2: wifi_v15.ble_keyboard_test()
+                        elif k==3: wifi_v15.ble_psk_test()
                         elif k==1:
                             import core_ota
                             core_ota.menu()
