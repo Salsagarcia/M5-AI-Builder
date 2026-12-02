@@ -15,7 +15,7 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.2',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.3',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
 def ejecutar():
     M5.begin()
@@ -104,19 +104,24 @@ def ejecutar():
             if result!=0: raise ValueError('Escritura BLE fallida')
             time.sleep_ms(350)
         if choice=='4':
-            if mtu<24: raise ValueError('MTU insuficiente')
             first=build(b'A',0)
             second=build(b'B',1)
+            third=build(b'C',2)
             bad_mac=second[:-1]+bytes([second[-1]^1])
-            bad_ct=second[:4]+bytes([second[4]^1])+second[5:]
-            for i,packet in enumerate((first,bad_mac,bad_ct,first,second)):
-                draw('Diagnostico '+str(i+1)+'/5')
+            bad_ct=third[:4]+bytes([third[4]^1])+third[5:]
+            for i,packet in enumerate((first,bad_mac,second,bad_ct,third)):
+                draw('Diagnostico '+str(i+1)+'/6')
                 send(packet)
-            draw('5 paquetes enviados','Core2: 2 OK / 3 rechazos','Texto esperado: AB')
-            while conn is not None:
-                M5.update()
-                if M5.BtnA.wasPressed(): break
-                time.sleep_ms(50)
+            draw('Core2: ABC / 2 rechazos','ENTER para probar replay')
+            if read_text('ENTER: tercer rechazo','',1) is None: return
+            result=None
+            b.gattc_write(conn,wh,first,1)
+            start=time.ticks_ms()
+            while conn is not None and time.ticks_diff(time.ticks_ms(),start)<6000:
+                M5.update(); time.sleep_ms(50)
+            if conn is not None: raise ValueError('No desconecta tras 3 rechazos')
+            draw('Desconexion observada','Core2: ABC / 3 rechazos','Repetir opcion 1: enviar D')
+            time.sleep_ms(5000)
             return
         while conn is not None:
             msg=read_text('Texto prueba - ENTER envia','',64)
