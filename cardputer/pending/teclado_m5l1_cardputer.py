@@ -15,11 +15,11 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.1',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.2',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
 def ejecutar():
     M5.begin()
-    choice=read_text('1 conectar 2 clave 3 borrar','1',1,'123')
+    choice=read_text('1 conectar 2 clave 3 borrar 4 test','1',1,'1234')
     if choice is None: return
     if choice=='3':
         if read_text('Borrar clave? S/N','N',1,'SNsn') in ('S','s'):
@@ -88,23 +88,44 @@ def ejecutar():
         state='read'; b.gattc_read(conn,rh); wait(('read done','read error'))
         if state!='read done' or nonce is None or len(nonce)!=16: raise ValueError('Reto invalido')
         enc=mac(key,b'M5L1 enc'+nonce)[:16]; auth=mac(key,b'M5L1 mac'+nonce)
+        def build(part, number):
+            header=number.to_bytes(4,'big'); aes=crypto.aes(enc,1); ct=bytearray()
+            for i in range(0,len(part),16):
+                stream=aes.encrypt(header+(i//16).to_bytes(4,'big')+bytes(8))
+                ct.extend(bytes(x^y for x,y in zip(part[i:i+16],stream)))
+            ct=bytes(ct)
+            return header+ct+mac(auth,b'M5L1 data'+nonce+header+ct)[:16]
+        def send(packet):
+            nonlocal result
+            result=None; b.gattc_write(conn,wh,packet,1)
+            start=time.ticks_ms()
+            while result is None and conn is not None and time.ticks_diff(time.ticks_ms(),start)<5000:
+                M5.update(); time.sleep_ms(20)
+            if result!=0: raise ValueError('Escritura BLE fallida')
+            time.sleep_ms(350)
+        if choice=='4':
+            if mtu<24: raise ValueError('MTU insuficiente')
+            first=build(b'A',0)
+            second=build(b'B',1)
+            bad_mac=second[:-1]+bytes([second[-1]^1])
+            bad_ct=second[:4]+bytes([second[4]^1])+second[5:]
+            for i,packet in enumerate((first,bad_mac,bad_ct,first,second)):
+                draw('Diagnostico '+str(i+1)+'/5')
+                send(packet)
+            draw('5 paquetes enviados','Core2: 2 OK / 3 rechazos','Texto esperado: AB')
+            while conn is not None:
+                M5.update()
+                if M5.BtnA.wasPressed(): break
+                time.sleep_ms(50)
+            return
         while conn is not None:
             msg=read_text('Texto prueba - ENTER envia','',64)
             if msg is None or conn is None: break
             raw=msg.encode()
             size=min(64,mtu-23)
             for off in range(0,len(raw),size):
-                part=raw[off:off+size]; header=seq.to_bytes(4,'big'); aes=crypto.aes(enc,1); ct=bytearray()
-                for i in range(0,len(part),16):
-                    stream=aes.encrypt(header+(i//16).to_bytes(4,'big')+bytes(8))
-                    ct.extend(bytes(x^y for x,y in zip(part[i:i+16],stream)))
-                ct=bytes(ct); packet=header+ct+mac(auth,b'M5L1 data'+nonce+header+ct)[:16]
-                result=None; b.gattc_write(conn,wh,packet,1)
-                start=time.ticks_ms()
-                while result is None and conn is not None and time.ticks_diff(time.ticks_ms(),start)<5000:
-                    M5.update(); time.sleep_ms(20)
-                if result!=0: raise ValueError('Escritura BLE fallida')
-                seq+=1; time.sleep_ms(100)
+                send(build(raw[off:off+size],seq))
+                seq+=1
             draw('Enviado por BLE','Verificar pantalla Core2','Sin ACK autenticado'); time.sleep_ms(1200)
     except Exception as ex:
         draw('Error',str(ex)); time.sleep_ms(3500)
