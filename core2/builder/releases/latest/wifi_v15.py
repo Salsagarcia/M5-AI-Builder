@@ -386,6 +386,7 @@ def ble_psk_test():
     service=bluetooth.UUID('8c7d1101-91a2-4c36-b205-63d44a3a5010')
     readid=bluetooth.UUID('8c7d1102-91a2-4c36-b205-63d44a3a5010')
     writeid=bluetooth.UUID('8c7d1103-91a2-4c36-b205-63d44a3a5010')
+    ackid=bluetooth.UUID('8c7d1104-91a2-4c36-b205-63d44a3a5010')
     adv=b'\x02\x01\x06'+bytes((17,7))+bytes(service)
     conn=None; queue=[]; challenge=None; seq=0; value=''; status='Esperando cliente M5L1'; dirty=True
     rh=None; wh=None; failures=0; restart=True
@@ -401,16 +402,19 @@ def ble_psk_test():
     try:
         b.active(True); b.irq(irq)
         b.config(bond=False,mitm=False,le_secure=True,gap_name='M5-Core2-L')
-        ((rh,wh),)=b.gatts_register_services(((service,((readid,bluetooth.FLAG_READ),(writeid,bluetooth.FLAG_WRITE))),))
+        ((rh,wh,ah),)=b.gatts_register_services(((service,((readid,bluetooth.FLAG_READ),(writeid,bluetooth.FLAG_WRITE),(ackid,bluetooth.FLAG_READ))),))
         b.gatts_set_buffer(wh,84,False)
+        b.gatts_set_buffer(ah,20,False)
         while True:
             M5.update()
             if M5.BtnA.wasPressed(): break
             if conn is None and restart:
                 restart=False
                 b.gatts_write(rh,b'')
+                b.gatts_write(ah,b'')
                 b.gap_advertise(100000,adv_data=adv)
             if conn is not None and challenge is None:
+                b.gatts_write(ah,b'')
                 challenge=os.urandom(16)
                 b.gatts_write(rh,challenge)
                 status='Reto listo - esperando mensaje'; dirty=True
@@ -433,6 +437,9 @@ def ble_psk_test():
                 if conn is None or challenge!=n: break
                 seq+=1
                 value=ble_apply_text(value,plain)
+                ackkey=mac(key,b'M5L1 ack key'+n)
+                ack=header+mac(ackkey,b'M5L1 ack'+n+packet)[:16]
+                b.gatts_write(ah,ack)
                 status='M5L1 autenticado: %d'%seq; dirty=True
             if dirty:
                 screen('BLE PROPIO M5L1 - PRUEBA')
