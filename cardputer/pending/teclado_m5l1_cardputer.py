@@ -15,7 +15,7 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.3',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.4',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
 def ejecutar():
     M5.begin()
@@ -42,9 +42,11 @@ def ejecutar():
     u=bluetooth.UUID('8c7d1101-91a2-4c36-b205-63d44a3a5010')
     ur=bluetooth.UUID('8c7d1102-91a2-4c36-b205-63d44a3a5010')
     uw=bluetooth.UUID('8c7d1103-91a2-4c36-b205-63d44a3a5010')
+    ua=bluetooth.UUID('8c7d1104-91a2-4c36-b205-63d44a3a5010')
+    ah=None; ack=None
     state='scan'; target=None; conn=None; bounds=None; rh=None; wh=None; mtu=23; nonce=None; result=None; seq=0
     def irq(e,d):
-        nonlocal state,target,conn,bounds,rh,wh,mtu,nonce,result
+        nonlocal state,target,conn,bounds,rh,wh,mtu,nonce,result,ah,ack
         if e==5 and state=='scan':
             at,addr,typ,rssi,adv=d
             raw=bytes(adv); i=0
@@ -62,9 +64,11 @@ def ejecutar():
         elif e==11:
             if d[4]==ur: rh=d[2]
             elif d[4]==uw: wh=d[2]
+            elif d[4]==ua: ah=d[2]
         elif e==12: state='chars done' if rh and wh and d[1]==0 else 'chars error'
         elif e==21: mtu=d[1]; state='mtu done'
         elif e==15 and d[1]==rh: nonce=bytes(d[2])
+        elif e==15 and d[1]==ah: ack=bytes(d[2])
         elif e==16: state='read done' if d[2]==0 else 'read error'
         elif e==17: result=d[2]
     def wait(states,ms=8000):
@@ -88,6 +92,18 @@ def ejecutar():
         state='read'; b.gattc_read(conn,rh); wait(('read done','read error'))
         if state!='read done' or nonce is None or len(nonce)!=16: raise ValueError('Reto invalido')
         enc=mac(key,b'M5L1 enc'+nonce)[:16]; auth=mac(key,b'M5L1 mac'+nonce)
+        ackkey=mac(key,b'M5L1 ack key'+nonce)
+        def verify_ack(packet):
+            nonlocal state,ack
+            if ah is None: raise ValueError('Actualizar Core2: falta ACK')
+            expected=packet[:4]+mac(ackkey,b'M5L1 ack'+nonce+packet)[:16]
+            start=time.ticks_ms()
+            while time.ticks_diff(time.ticks_ms(),start)<5000:
+                ack=None; state='read'; b.gattc_read(conn,ah)
+                wait(('read done','read error'),2000)
+                if state=='read done' and ack==expected: return
+                time.sleep_ms(100)
+            raise ValueError('ACK no autenticado')
         def build(part, number):
             header=number.to_bytes(4,'big'); aes=crypto.aes(enc,1); ct=bytearray()
             for i in range(0,len(part),16):
@@ -123,15 +139,18 @@ def ejecutar():
             draw('Desconexion observada','Core2: ABC / 3 rechazos','Repetir opcion 1: enviar D')
             time.sleep_ms(5000)
             return
+        if ah is None: raise ValueError('Actualizar Core2: falta ACK')
         while conn is not None:
             msg=read_text('Texto prueba - ENTER envia','',64)
             if msg is None or conn is None: break
             raw=msg.encode()
             size=min(64,mtu-23)
             for off in range(0,len(raw),size):
-                send(build(raw[off:off+size],seq))
+                packet=build(raw[off:off+size],seq)
+                send(packet)
+                verify_ack(packet)
                 seq+=1
-            draw('Enviado por BLE','Verificar pantalla Core2','Sin ACK autenticado'); time.sleep_ms(1200)
+            draw('ACK autenticado','Bloques OK: '+str(seq),'Recepcion confirmada'); time.sleep_ms(1200)
     except Exception as ex:
         draw('Error',str(ex)); time.sleep_ms(3500)
     finally:
