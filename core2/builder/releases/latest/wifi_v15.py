@@ -390,9 +390,34 @@ def ble_psk_test():
     adv=b'\x02\x01\x06'+bytes((17,7))+bytes(service)
     conn=None; queue=[]; challenge=None; seq=0; value=''; status='Esperando cliente M5L1'; dirty=True
     rh=None; wh=None; failures=0; restart=True
+    filedata=None; filehash=None; filemode=False
+    dest='/flash/m5_ai_builder/prueba_m5l1.txt'
+    def apply_file(plain):
+        nonlocal filedata,filehash,filemode,value
+        if plain==b'\x00F1':
+            filedata=bytearray(); filehash=bytearray(); filemode=True; value='Archivo: 0/1024'; return
+        if not filemode: raise ValueError('Sin inicio')
+        kind=plain[0]; data=plain[1:]
+        if kind==1 and len(filedata)+len(data)<=1024 and not filehash:
+            filedata.extend(data); value='Archivo: %d/1024'%len(filedata)
+        elif kind==2 and len(filedata)==1024 and len(filehash)+len(data)<=32:
+            filehash.extend(data)
+        elif kind==3 and not data and len(filedata)==1024 and len(filehash)==32:
+            if not equal(sha(filedata),filehash): raise ValueError('SHA incorrecto')
+            tmp=dest+'.tmp'
+            with open(tmp,'wb') as f: f.write(filedata)
+            with open(tmp,'rb') as f: check=f.read()
+            if not equal(sha(check),filehash): raise ValueError('Lectura incorrecta')
+            os.rename(tmp,dest)
+            if hasattr(os,'sync'): os.sync()
+            with open(dest,'rb') as f: check=f.read()
+            if not equal(sha(check),filehash): raise ValueError('Archivo incorrecto')
+            value='1024/1024 bytes - SHA256 OK'; filemode=False; filedata=None; filehash=None
+        else: raise ValueError('Bloque invalido')
     def irq(e,d):
-        nonlocal conn,challenge,seq,dirty,status,failures,restart,value
+        nonlocal conn,challenge,seq,dirty,status,failures,restart,value,filedata,filehash,filemode
         if e==1:
+            filedata=None; filehash=None; filemode=False
             conn=d[0]; challenge=None; seq=0; failures=0; queue.clear(); value=''; dirty=True
         elif e==2:
             conn=None; challenge=None; queue.clear(); restart=True; dirty=True; status='Esperando cliente M5L1'
@@ -435,8 +460,14 @@ def ble_psk_test():
                     stream=aes.encrypt(header+(i//16).to_bytes(4,'big')+bytes(8))
                     plain.extend(bytes(x^y for x,y in zip(ct[i:i+16],stream)))
                 if conn is None or challenge!=n: break
+                try:
+                    if filemode or plain==b'\x00F1': apply_file(bytes(plain))
+                    else: value=ble_apply_text(value,plain)
+                except Exception as ex:
+                    value='Archivo ERROR: '+str(ex); dirty=True
+                    filemode=False; filedata=None; filehash=None
+                    b.gap_disconnect(conn); break
                 seq+=1
-                value=ble_apply_text(value,plain)
                 ackkey=mac(key,b'M5L1 ack key'+n)
                 ack=header+mac(ackkey,b'M5L1 ack'+n+packet)[:16]
                 b.gatts_write(ah,ack)
