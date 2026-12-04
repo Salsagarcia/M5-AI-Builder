@@ -15,11 +15,11 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.4',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.5',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
 def ejecutar():
     M5.begin()
-    choice=read_text('1 conectar 2 clave 3 borrar 4 test','1',1,'1234')
+    choice=read_text('1 texto 2 clave 3 borrar 4 test 5 archivo','1',1,'12345')
     if choice is None: return
     if choice=='3':
         if read_text('Borrar clave? S/N','N',1,'SNsn') in ('S','s'):
@@ -119,6 +119,30 @@ def ejecutar():
                 M5.update(); time.sleep_ms(20)
             if result!=0: raise ValueError('Escritura BLE fallida')
             time.sleep_ms(350)
+        if choice=='5':
+            if ah is None or mtu<26: raise ValueError('Core2/MTU incompatible')
+            data=b'0123456789ABCDEF'*64
+            digest=sha(data)
+            size=min(63,mtu-24)
+            def transfer(part):
+                nonlocal seq
+                packet=build(part,seq)
+                send(packet)
+                verify_ack(packet)
+                seq+=1
+            transfer(b'\x00F1')
+            for off in range(0,len(data),size):
+                transfer(b'\x01'+data[off:off+size])
+                draw('Enviando archivo',str(min(off+size,1024))+'/1024 bytes')
+            for off in range(0,32,size):
+                transfer(b'\x02'+digest[off:off+size])
+            transfer(b'\x03')
+            draw('Archivo confirmado','1024/1024 - SHA256 OK','G0 para salir')
+            while conn is not None:
+                M5.update()
+                if M5.BtnA.wasPressed(): break
+                time.sleep_ms(50)
+            return
         if choice=='4':
             first=build(b'A',0)
             second=build(b'B',1)
