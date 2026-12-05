@@ -27,7 +27,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.17c", 250, 17)
+        texto("V0.17d", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -114,7 +114,7 @@ def iniciar():
             machine.reset()
         zonas = dibujar()
     anterior = False
-    print("M5-AI Builder V0.17c iniciado")
+    print("M5-AI Builder V0.17d iniciado")
     while True:
         M5.update()
         if M5.BtnA.wasPressed():
