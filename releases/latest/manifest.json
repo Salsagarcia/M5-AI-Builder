@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 13,
+  "revision": 14,
   "applications": [
     {
       "name": "prueba_github",
@@ -57,6 +57,13 @@
       "path": "apps/prueba_m5lib_imu_core2.py",
       "sha256": "d9facc57617a555cd1cf967c960b7bc8a721171672adf5e065cdbd9e3a0c4fcf",
       "bytes": 1998
+    },
+    {
+      "name": "instalar_m5lib_imu_core2",
+      "version": "0.1",
+      "path": "apps/instalar_m5lib_imu_core2.py",
+      "sha256": "a369a323cde38c3de445da182621f7bee3093f8cec59f1df0ed586b1cf8de6b6",
+      "bytes": 2824
     }
   ]
 }
