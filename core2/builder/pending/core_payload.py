@@ -227,8 +227,48 @@ def gestionar_app(nombre,local):
             print('App:',repr(e)); ui.choose('Error aplicacion',[str(e)[:70],'Volver'])
         finally: gc.collect()
 
+LIB_ROOT=BASE+'/libraries'
+# Reference bytes from the validated IMU library, covered by Builder signature.
+IMU_REFERENCE="# M5Lib IMU Core2 v0.1\nimport math\n\nclass M5LibIMU:\n    VERSION='0.1'\n    def __init__(self, imu, alpha=0.15):\n        self.imu=imu\n        self.alpha=alpha\n        self.filtered=None\n    def read(self):\n        a=self.imu.getAccel()\n        x,y,z=float(a[0]),float(a[1]),float(a[2])\n        norm=math.sqrt(x*x+y*y+z*z)\n        valid=0.85<norm<1.15 and abs(z)>0.17\n        if valid:\n            if self.filtered is None: self.filtered=(x,y,z)\n            else: self.filtered=tuple(v+self.alpha*(w-v) for v,w in zip(self.filtered,(x,y,z)))\n            fx,fy,fz=self.filtered\n            angles=(math.atan2(fx,abs(fz))*180/math.pi,math.atan2(fy,abs(fz))*180/math.pi)\n        else:\n            self.filtered=None\n            angles=None\n        return (x,y,z),norm,angles\n"
+
+def library_status():
+    import hashlib
+    h=hashlib.sha256()
+    h.update(IMU_REFERENCE.encode())
+    try: return digest(LIB_ROOT+'/m5lib_imu.py')==h.digest()
+    except OSError: return False
+
+def enable_libraries():
+    if library_status() and LIB_ROOT not in sys.path:
+        sys.path.append(LIB_ROOT)
+
+def bibliotecas():
+    import os
+    import wifi_v15 as ui
+    while True:
+        try: entries=sorted(n for n in os.listdir(LIB_ROOT) if n.startswith('m5lib_') and n.endswith('.py'))
+        except OSError: entries=[]
+        k=ui.choose('BIBLIOTECAS',entries+['Catalogo / instaladores','Volver'])
+        if k is None or k==len(entries)+1: return
+        if k==len(entries):
+            try:
+                import catalogo_v09b
+                catalogo_v09b.iniciar()
+            except Exception:
+                import catalogo
+                catalogo.iniciar()
+            continue
+        n=entries[k]
+        try:
+            import binascii
+            h=binascii.hexlify(digest(LIB_ROOT+'/'+n)).decode()
+            status=('V0.1 - SHA256 OK' if library_status() else 'SHA256 NO coincide') if n=='m5lib_imu.py' else 'Sin referencia firmada'
+            ui.choose('Informacion biblioteca',[n,status,str(os.stat(LIB_ROOT+'/'+n)[6])+' bytes',h[:32],h[32:],'Volver'])
+        except Exception as e: ui.choose('Error biblioteca',[str(e)[:60],'Volver'])
+
 def iniciar():
     M5.begin()
+    enable_libraries()
     def texto(msg, x, y, tam=1):
         M5.Lcd.setTextSize(tam)
         M5.Lcd.setTextColor(BLANCO, FONDO)
@@ -243,7 +283,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18a", 250, 17)
+        texto("V0.18b", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -297,7 +337,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18a iniciado")
+    print("M5-AI Builder V0.18b iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -325,12 +365,13 @@ def iniciar():
                 if 12 <= x <= 155:
                     try:
                         import wifi_v15
-                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Instalar desde recibidos"])
+                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Instalar desde recibidos","Bibliotecas"])
                         if k==0: wifi_v15.menu()
                         elif k==2: wifi_v15.ble_keyboard_test()
                         elif k==3: wifi_v15.ble_psk_test()
                         elif k==4: archivos()
                         elif k==5: apps_locales()
+                        elif k==6: bibliotecas()
                         elif k==1:
                             import core_ota
                             core_ota.menu()
