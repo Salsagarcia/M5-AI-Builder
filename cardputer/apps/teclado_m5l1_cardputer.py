@@ -15,7 +15,7 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.8.1',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.8.2',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
 from hardware import MatrixKeyboard
 def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
@@ -58,7 +58,7 @@ def menu_principal():
     try:
         while True:
             lcd.fillScreen(bg); lcd.setTextSize(1)
-            lcd.setTextColor(0x54c9ff,bg); lcd.drawString('M5L1 V0.8.1',5,2)
+            lcd.setTextColor(0x54c9ff,bg); lcd.drawString('M5L1 V0.8.2',5,2)
             for i in range(top,min(top+5,len(labels))):
                 y=20+(i-top)*19
                 color=0x23618a if i==sel else bg
@@ -80,8 +80,16 @@ def menu_principal():
                             if M5.BtnA.wasPressed(): return None
                             while kb.is_pressed(): kb.get_key()
                             time.sleep_ms(5)
-                        if k in (10,13): return str(sel+1)
-                        if 49<=k<=56: return chr(k)
+                        if k in (10,13) or 49<=k<=56:
+                            n=sel if k in (10,13) else k-49
+                            if top<=n<top+5: y=20+(n-top)*19
+                            else:
+                                lcd.fillScreen(bg); y=58
+                            lcd.fillRect(2,y,230,18,0x168447)
+                            lcd.setTextColor(0xffffff,0x168447)
+                            lcd.drawString(str(n+1)+'. '+labels[n],5,y+1)
+                            time.sleep_ms(200)
+                            return str(n+1)
                         sel=max(0,min(7,sel+(-1 if k in (59,119,87) else 1)))
                         if sel<top: top=sel
                         if sel>=top+5: top=sel-4
