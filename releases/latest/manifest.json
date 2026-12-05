@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 11,
+  "revision": 12,
   "applications": [
     {
       "name": "prueba_github",
@@ -46,10 +46,10 @@
     },
     {
       "name": "nivel_ingenieria_core2",
-      "version": "0.2",
+      "version": "0.2.1",
       "path": "apps/nivel_ingenieria_core2.py",
-      "sha256": "264d24e9a39622bd15d7782747ce201fa1e9951f35b4981bc6c5f8f040a59a61",
-      "bytes": 1191
+      "sha256": "f3340b425d82f490754cff91d17b5d7eff62caeb5f7bb272a3291857a19488aa",
+      "bytes": 1455
     }
   ]
 }
