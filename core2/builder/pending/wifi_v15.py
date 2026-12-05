@@ -35,12 +35,50 @@ def connect(w,s,p):
     except Exception: pass
     return False
 
-def auto():
+# Cooperative reconnection: only serviced by Builder home screen.
+_auto_enabled=True
+_retry_at=None
+_attempt_at=None
+_candidates=[]
+_candidate=0
+
+def reset_auto(enabled=True):
+    global _auto_enabled,_retry_at,_attempt_at,_candidates,_candidate
+    _auto_enabled=enabled; _retry_at=None; _attempt_at=None
+    _candidates=[]; _candidate=0
+
+def auto_tick():
+    global _retry_at,_attempt_at,_candidates,_candidate
+    if not _auto_enabled: return False
+    now=time.ticks_ms()
     w=wlan()
-    if w.isconnected(): return True
-    for s,p in load()[:3]:
-        if connect(w,s,p): return True
+    if w.isconnected():
+        _attempt_at=None; _retry_at=None; _candidates=[]; _candidate=0
+        return True
+    if _attempt_at is not None:
+        if time.ticks_diff(now,_attempt_at)<12000: return False
+        w.disconnect(); _attempt_at=None
+        _retry_at=time.ticks_add(now,500)
+        return False
+    if _retry_at is not None and time.ticks_diff(now,_retry_at)<0: return False
+    if not _candidates:
+        _candidates=load(); _candidate=0
+    if _candidate>=len(_candidates):
+        _candidates=[]; _candidate=0
+        _retry_at=time.ticks_add(now,30000)
+        return False
+    s,p=_candidates[_candidate]; _candidate+=1
+    try:
+        w.disconnect()
+        w.connect(s,p) if p else w.connect(s)
+        _attempt_at=now
+    except Exception:
+        _retry_at=time.ticks_add(now,500)
     return False
+
+def auto():
+    reset_auto()
+    return auto_tick()
 
 def text(s,x,y):
     M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,BG); M5.Lcd.drawString(str(s),x,y)
@@ -114,11 +152,30 @@ def wifi_password(title):
     return None
 
 def menu():
+    reset_auto()
     w=wlan()
     while True:
         a=load(); status=w.ifconfig()[0] if w.isconnected() else 'Sin conexion'
-        k=choose('WiFi: '+status,['Buscar redes','Red oculta / manual','Redes guardadas','Olvidar red guardada','Reconectar guardadas','Estado WiFi','Desconectar WiFi'])
+        k=choose('WiFi: '+status,['Buscar redes','Red oculta / manual','Redes guardadas','Olvidar red guardada','Reconectar guardadas','Estado WiFi','Desconectar WiFi','Prioridad redes','Comprobar GitHub'])
         if k is None: return
+        if k==8:
+            if not w.isconnected(): choose('Sin conexion WiFi',[]); continue
+            screen('Comprobando GitHub...')
+            response=None
+            try:
+                import requests
+                response=requests.get('https://raw.githubusercontent.com/Salsagarcia/M5-AI-Builder/main/core2/builder/releases/latest/manifest.json',timeout=5)
+                ok=response.status_code==200
+                choose('GitHub accesible' if ok else 'GitHub no disponible',[])
+            except Exception: choose('No se pudo verificar GitHub',[])
+            finally:
+                if response is not None: response.close()
+            continue
+        if k==7:
+            i=choose('Elegir red prioritaria',[s for s,p in a])
+            if i is not None:
+                a.insert(0,a.pop(i)); save(a); reset_auto()
+            continue
         if k==5:
             if w.isconnected():
                 try: name=w.config('essid')
@@ -127,13 +184,13 @@ def menu():
             else: choose('Sin conexion',[])
             continue
         if k==6:
-            w.disconnect(); w.active(False); return
+            reset_auto(False); w.disconnect(); w.active(False); return
         if k==3:
             i=choose('Olvidar red',[s for s,p in a])
             if i is not None and choose('Confirmar: '+a[i][0],['Cancelar','Olvidar'])==1: del a[i]; save(a)
             continue
         if k==4:
-            screen('Reconectando...'); auto(); continue
+            reset_auto(); w.disconnect(); return
         if k==2:
             i=choose('Redes guardadas',[s for s,p in a])
             if i is None: continue
@@ -168,9 +225,9 @@ def menu():
         if p is None: continue
         screen('Conectando: '+s[:35])
         if connect(w,s,p):
-            save([[s,p]]+[v for v in a if v[0]!=s]); choose('Conectado: '+w.ifconfig()[0],[])
+            save([[s,p]]+[v for v in a if v[0]!=s]); reset_auto(); choose('Conectado: '+w.ifconfig()[0],[])
         else:
-            screen('Fallo. Recuperando red guardada...'); auto(); choose('No se pudo conectar',[])
+            reset_auto(); choose('Fallo. Reintento al salir',[])
 
 
 # BLE bonding store; only native authenticated LE Secure Connections accepted.
