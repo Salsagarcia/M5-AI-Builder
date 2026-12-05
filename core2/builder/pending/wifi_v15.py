@@ -86,8 +86,12 @@ def text(s,x,y):
 def screen(s):
     M5.Lcd.fillScreen(BG); text(s,8,8)
 
-def button(s,x,y,w,h):
-    M5.Lcd.fillRect(x,y,w,h,0x315875); text(s,x+3,y+8)
+def button(s,x,y,w,h,color=0x315875):
+    M5.Lcd.fillRect(x,y,w,h,color)
+    M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,color); M5.Lcd.drawString(str(s),x+3,y+8)
+
+def flash_button(s,x,y,w,h):
+    button(s,x,y,w,h,0x168447); time.sleep_ms(200)
 
 def touch():
     while True:
@@ -110,12 +114,16 @@ def choose(title,items):
         button('<',8,204,65,30); button('VOLVER',85,204,150,30); button('>',247,204,65,30)
         x,y=touch()
         if 204<=y<234:
-            if x<75: page=max(0,page-1)
-            elif x>245: page=min(max(0,(len(items)-1)//5),page+1)
-            else: return None
-        elif 28<=y<198 and 8<=x<312:
+            if 8<=x<73:
+                flash_button('<',8,204,65,30); page=max(0,page-1)
+            elif 247<=x<312:
+                flash_button('>',247,204,65,30); page=min(max(0,(len(items)-1)//5),page+1)
+            elif 85<=x<235:
+                flash_button('VOLVER',85,204,150,30); return None
+        elif 28<=y<198 and 8<=x<312 and (y-28)%34<30:
             i=page*5+(y-28)//34
-            if i<len(items): return i
+            if i<len(items):
+                flash_button(items[i][:43],8,28+(i%5)*34,304,30); return i
 
 def keyboard(title,secret=True):
     pages=('abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ','0123456789!@#$%^&*()-_=+[]','{};:\'\",.<>/?\\|`~ ')
