@@ -39,14 +39,29 @@ def ejecutar():
                 if abs(y-(cy-radii[i]+7))<=16:
                     text(('2.5','5','7.5','10')[i],cx+4,cy-radii[i]+3,colors[i])
     lcd.fillScreen(bg)
-    text('INCLINOMETRO V0.2',8,6,white,2)
+    text('INCLINOMETRO V0.3',8,6,white,2)
     text('X LONGITUDINAL',8,48,blue)
     text('Y TRANSVERSAL',8,122,amber)
     text('A CERO',8,220,blue)
     text('B RETENER',112,220,amber)
     text('C VOLVER',232,220)
     target()
-    filt=None
+    try:
+        import sys
+        root='/flash/m5_ai_builder/libraries'
+        if root not in sys.path: sys.path.append(root)
+        from m5lib_imu import M5LibIMU
+        if M5LibIMU.VERSION!='0.1': raise ValueError('Version IMU incompatible')
+        imu=M5LibIMU(M5.Imu,alpha=0.10)
+    except Exception as e:
+        lcd.fillScreen(bg)
+        text('Instalar M5Lib IMU V0.1',8,50)
+        text(str(e)[:38],8,80)
+        text('C VOLVER',232,220)
+        while True:
+            M5.update()
+            if M5.BtnC.wasPressed(): return False
+            time.sleep_ms(30)
     zero=(0.0,0.0)
     hold=False
     shown=None
@@ -59,16 +74,8 @@ def ejecutar():
         M5.update()
         if M5.BtnC.wasPressed(): return True
         try:
-            a=M5.Imu.getAccel()
-            x,y,z=float(a[0]),float(a[1]),float(a[2])
-            norm=math.sqrt(x*x+y*y+z*z)
-            valid=0.85<norm<1.15 and abs(z)>0.17
-            if valid:
-                if filt is None: filt=(x,y,z)
-                else: filt=(0.90*filt[0]+0.10*x,0.90*filt[1]+0.10*y,0.90*filt[2]+0.10*z)
-                x,y,z=filt
-                angles=(math.atan2(x,abs(z))*180/math.pi,math.atan2(y,abs(z))*180/math.pi)
-            else: filt=None
+            raw,norm,angles=imu.read()
+            valid=angles is not None
         except Exception as e:
             lcd.fillScreen(bg)
             text('Error IMU',8,50)

@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 14,
+  "revision": 15,
   "applications": [
     {
       "name": "prueba_github",
@@ -32,10 +32,10 @@
     },
     {
       "name": "inclinometro_core2",
-      "version": "0.2",
+      "version": "0.3",
       "path": "apps/inclinometro_core2.py",
-      "sha256": "ec03fe71a490bc3398d853c399ecec8b568a7c535defb3dc8245c5fccaca804c",
-      "bytes": 4245
+      "sha256": "1b5c8832322041fd7dd8e92c3b64355514d09623ec5b1335032db8c72b9f0227",
+      "bytes": 4405
     },
     {
       "name": "diagnostico_espnow_core2",
