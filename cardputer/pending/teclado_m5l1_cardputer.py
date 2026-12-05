@@ -15,7 +15,7 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.8',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.8.1',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
 from hardware import MatrixKeyboard
 def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
@@ -52,36 +52,41 @@ def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
     finally: kb.deinit()
 
 def menu_principal():
-    lcd=M5.Lcd; bg=0x102638
-    kb=MatrixKeyboard()
+    lcd=M5.Lcd; bg=0x102638; kb=MatrixKeyboard()
     labels=('Enviar texto','Configurar clave','Borrar clave','Test de seguridad','Archivo de prueba F1','Password WiFi','Enviar archivo F2','Recibir archivo R2')
+    sel=0; top=0
     try:
-        lcd.fillScreen(bg); lcd.setTextSize(1)
-        lcd.setTextColor(0x54c9ff,bg)
-        lcd.drawString('M5L1 V0.8 - MENU PRINCIPAL',4,3)
-        for i,label in enumerate(labels):
-            y=17+i*13
-            color=0x18394d if i%2==0 else bg
-            lcd.fillRect(2,y,236,13,color)
-            lcd.setTextColor(0x54c9ff,color)
-            lcd.drawString(str(i+1),6,y+2)
-            lcd.setTextColor(0xffffff,color)
-            lcd.drawString(label,23,y+2)
-        lcd.setTextColor(0x54c9ff,bg)
-        lcd.drawString('Tecla 1-8 | G0 salir',4,124)
         while True:
-            M5.update(); kb.tick()
-            if M5.BtnA.wasPressed(): return None
-            if kb.is_pressed():
-                k=kb.get_key()
-                if isinstance(k,int) and 49<=k<=56:
-                    while kb.is_key_pressed(k):
-                        M5.update(); kb.tick()
-                        if M5.BtnA.wasPressed(): return None
-                        while kb.is_pressed(): kb.get_key()
-                        time.sleep_ms(5)
-                    return chr(k)
-            time.sleep_ms(20)
+            lcd.fillScreen(bg); lcd.setTextSize(1)
+            lcd.setTextColor(0x54c9ff,bg); lcd.drawString('M5L1 V0.8.1',5,2)
+            for i in range(top,min(top+5,len(labels))):
+                y=20+(i-top)*19
+                color=0x23618a if i==sel else bg
+                lcd.fillRect(2,y,230,18,color)
+                lcd.setTextColor(0xffffff,color)
+                lcd.drawString(str(i+1)+'. '+labels[i],5,y+1)
+            lcd.fillRect(235,20,3,95,0x354b5d)
+            lcd.fillRect(235,20+36*top//3,3,59,0x54c9ff)
+            lcd.setTextColor(0xffffff,bg)
+            lcd.drawString(';/.: mover ENTER G0 %d/8'%(sel+1),3,119)
+            while True:
+                M5.update(); kb.tick()
+                if M5.BtnA.wasPressed(): return None
+                if kb.is_pressed():
+                    k=kb.get_key()
+                    if isinstance(k,int) and (k in (59,46,119,115,87,83,10,13) or 49<=k<=56):
+                        while kb.is_key_pressed(k):
+                            M5.update(); kb.tick()
+                            if M5.BtnA.wasPressed(): return None
+                            while kb.is_pressed(): kb.get_key()
+                            time.sleep_ms(5)
+                        if k in (10,13): return str(sel+1)
+                        if 49<=k<=56: return chr(k)
+                        sel=max(0,min(7,sel+(-1 if k in (59,119,87) else 1)))
+                        if sel<top: top=sel
+                        if sel>=top+5: top=sel-4
+                        break
+                time.sleep_ms(20)
     finally: kb.deinit()
 
 def ejecutar():
