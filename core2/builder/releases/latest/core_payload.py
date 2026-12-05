@@ -106,87 +106,125 @@ def archivos():
         if k is None: return
         browse(roots[k])
 
+def local_names(d):
+    import os
+    try: return sorted(n for n in os.listdir(d) if n.endswith('.py') and len(n)<=64 and not n.startswith('.') and all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in n) and not os.stat(d+'/'+n)[0]&0x4000)
+    except OSError: return []
+
+def all_apps():
+    return [(n,False) for n in manager.listar()]+[(n,True) for n in local_names(BASE+'/local_apps')]
+
+def digest(p):
+    import hashlib
+    h=hashlib.sha256()
+    with open(p,'rb') as f:
+        while True:
+            b=f.read(1024)
+            if not b: break
+            h.update(b)
+    return h.digest()
+
 def apps_locales():
-    import os,gc,hashlib
+    import os,gc
     import wifi_v15 as ui
-    root=BASE+'/local_apps'
-    inbox=BASE+'/inbox'
+    root=BASE+'/local_apps'; inbox=BASE+'/inbox'
     for d in (root,inbox):
         try: os.mkdir(d)
         except OSError: pass
-    def names(d):
-        return sorted(n for n in os.listdir(d) if n.endswith('.py') and len(n)<=64 and not n.startswith('.') and all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in n) and not os.stat(d+'/'+n)[0]&0x4000)
-    def digest(p):
-        h=hashlib.sha256()
-        with open(p,'rb') as f:
-            while True:
-                b=f.read(1024)
-                if not b: break
-                h.update(b)
-        return h.digest()
     while True:
-        k=ui.choose('APLICACIONES LOCALES',['Instalar desde recibidos','Aplicaciones instaladas','Volver'])
-        if k is None or k==2: return
         try:
-            rows=names(inbox if k==0 else root)
+            rows=local_names(inbox)
             if not rows:
-                ui.choose('Sin aplicaciones',['Volver']); continue
-            i=ui.choose('Seleccionar programa',rows)
-            if i is None: continue
+                ui.choose('Sin programas recibidos',['Volver']); return
+            i=ui.choose('Instalar desde recibidos',rows)
+            if i is None: return
             n=rows[i]; dst=root+'/'+n
-            if k==0:
-                src=inbox+'/'+n
-                size=os.stat(src)[6]
-                if size>32768 or size==0: raise ValueError('Limite 32 KiB')
-                if n in os.listdir(root):
-                    ui.choose('Ya instalada',['Volver']); continue
-                if ui.choose('Codigo local NO firmado',['Cancelar','Instalar si confias'])!=1: continue
-                tmp=root+'/.install'
-                try:
-                    gc.collect()
-                    with open(src,'rb') as f:
-                        data=f.read(32769)
-                    if len(data)!=size: raise ValueError('Tamano cambiado')
-                    compile(data.decode(),dst,'exec')
-                    del data
-                    gc.collect()
-                    with open(src,'rb') as f,open(tmp,'wb') as g:
-                        while True:
-                            b=f.read(1024)
-                            if not b: break
-                            if g.write(b)!=len(b): raise OSError('Escritura')
-                    if digest(src)!=digest(tmp): raise ValueError('Hash incorrecto')
-                    os.rename(tmp,dst)
-                    if hasattr(os,'sync'): os.sync()
-                finally:
-                    try: os.remove(tmp)
-                    except OSError: pass
-                ui.choose('Instalada - no ejecutada',['Volver'])
-            else:
-                j=ui.choose(n,['Ejecutar','Detalles','Desinstalar','Volver'])
-                if j==0:
+            src=inbox+'/'+n
+            size=os.stat(src)[6]
+            if size>32768 or size==0: raise ValueError('Limite 32 KiB')
+            if n in os.listdir(root):
+                ui.choose('Ya instalada',['Volver']); continue
+            if ui.choose('Codigo local NO firmado',['Cancelar','Instalar si confias'])!=1: continue
+            tmp=root+'/.install'
+            try:
+                gc.collect()
+                with open(src,'rb') as f:
+                    data=f.read(32769)
+                if len(data)!=size: raise ValueError('Tamano cambiado')
+                compile(data.decode(),dst,'exec')
+                del data
+                gc.collect()
+                with open(src,'rb') as f,open(tmp,'wb') as g:
+                    while True:
+                        b=f.read(1024)
+                        if not b: break
+                        if g.write(b)!=len(b): raise OSError('Escritura')
+                if digest(src)!=digest(tmp): raise ValueError('Hash incorrecto')
+                os.rename(tmp,dst)
+                if hasattr(os,'sync'): os.sync()
+            finally:
+                try: os.remove(tmp)
+                except OSError: pass
+            ui.choose('Instalada - no ejecutada',['Volver'])
+
+        except Exception as e:
+            ui.choose('Error instalacion',[str(e)[:70],'Volver'])
+        finally: gc.collect()
+
+def gestionar_app(nombre,local):
+    import os,gc
+    import wifi_v15 as ui
+    dst=BASE+'/local_apps/'+nombre if local else None
+    while True:
+        opts=['Ejecutar','Informacion','Actualizar','Ver codigo fuente','Enviar Cardputer','Desinstalar','Volver']
+        j=ui.choose(nombre[:40],opts)
+        if j is None or j==6: return
+        try:
+            if j==0:
+                if local:
                     if ui.choose('Codigo con acceso al equipo',['Cancelar','Ejecutar si confias'])!=1: continue
                     gc.collect()
-                    try:
-                        with open(dst,'r') as f: data=f.read()
-                        program=compile(data,dst,'exec')
-                        del data
-                        exec(program,{'__name__':'__main__','__file__':dst})
-                        del program
-                        msg='Ejecucion finalizada'
-                    except Exception as e:
-                        print('App local:',repr(e)); msg=str(e)[:70]
-                    finally: gc.collect()
-                    ui.choose('Resultado',[msg,'Volver'])
-                elif j==1:
+                    with open(dst,'r') as f: data=f.read()
+                    program=compile(data,dst,'exec'); del data
+                    exec(program,{'__name__':'__main__','__file__':dst}); del program
+                    msg='Ejecucion finalizada'
+                else: msg='Ejecucion correcta' if manager.ejecutar(nombre) else 'Error ejecucion'
+                ui.choose('Resultado',[msg,'Volver'])
+            elif j==1:
+                if local:
                     import binascii
                     h=binascii.hexlify(digest(dst)).decode()
-                    ui.choose('Detalles',[n,str(os.stat(dst)[6])+' bytes','Local no firmada',h[:32],h[32:],'Volver'])
-                elif j==2 and ui.choose('Confirmar desinstalacion',['Cancelar','Borrar'])==1:
+                    ui.choose('Informacion',[nombre,'Local no firmada',str(os.stat(dst)[6])+' bytes',h[:32],h[32:],'Volver'])
+                else: ui.choose('Informacion',[nombre,'Catalogo / gestor anterior','Volver'])
+            elif j==2:
+                if local: ui.choose('Actualizacion local',['Desinstalar e instalar nueva copia','Volver'])
+                else:
+                    import catalogo_v09b
+                    catalogo_v09b.iniciar()
+            elif j in (3,4):
+                if not local:
+                    ui.choose('Origen gestionado por catalogo',['No disponible en esta version','Volver']); continue
+                if j==4:
+                    if ui.choose('Enviar codigo',['Cancelar','Enviar'])==1: ui.ble_psk_test(source=dst)
+                else:
+                    with open(dst,'rb') as f:
+                        while True:
+                            b=f.read(240)
+                            if not b: break
+                            lines=[]
+                            for line in b.decode('utf-8','replace').split('\n'):
+                                lines.extend(line[i:i+38] for i in range(0,len(line),38))
+                            if ui.choose('Codigo - solo lectura',lines+['Siguiente bloque']) is None: break
+            elif j==5 and ui.choose('Confirmar desinstalacion',['Cancelar','Borrar'])==1:
+                if local:
                     os.remove(dst)
                     if hasattr(os,'sync'): os.sync()
+                    ok,msg=True,'Desinstalada'
+                else: ok,msg=manager.desinstalar(nombre)
+                ui.choose('Resultado',[msg,'Volver'])
+                if ok: return
         except Exception as e:
-            print('Apps locales:',repr(e)); ui.choose('Error aplicacion',[str(e)[:70],'Volver'])
+            print('App:',repr(e)); ui.choose('Error aplicacion',[str(e)[:70],'Volver'])
         finally: gc.collect()
 
 def iniciar():
@@ -198,25 +236,25 @@ def iniciar():
     pagina = 0
     def dibujar():
         nonlocal pagina
-        apps = manager.listar()
+        apps = all_apps()
         total_paginas = max(1, (len(apps) + 2) // 3)
         if pagina >= total_paginas:
             pagina = total_paginas - 1
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18", 250, 17)
+        texto("V0.18a", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
         M5.Lcd.drawString(w,190,35)
         texto("APLICACIONES", 15, 52)
         texto(str(pagina + 1) + "/" + str(total_paginas), 275, 52)
-        for i, nombre in enumerate(apps[pagina*3:pagina*3+3]):
+        for i, (nombre,local) in enumerate(apps[pagina*3:pagina*3+3]):
             y = 72 + i * 43
             M5.Lcd.fillRect(12, y, 296, 37, PANEL)
-            texto(nombre[:30], 25, y + 12)
-            zonas.append((y, y + 37, nombre))
+            texto(('[L] ' if local else '[C] ')+nombre[:26], 25, y + 12)
+            zonas.append((y, y + 37, nombre,local))
         M5.Lcd.fillRect(12, 207, 143, 28, VERDE)
         M5.Lcd.fillRect(165, 207, 143, 28, AZUL)
         texto("AJUSTES", 55, 215)
@@ -240,41 +278,6 @@ def iniciar():
     def boton(etiqueta, x, y, ancho, color):
         M5.Lcd.fillRect(x, y, ancho, 38, color)
         texto(etiqueta, x + 12, y + 13)
-    def gestionar(nombre):
-        while True:
-            M5.Lcd.fillScreen(FONDO)
-            texto("GESTION DE APP", 15, 12, 2)
-            texto(nombre[:35], 15, 58)
-            boton("EJECUTAR", 12, 94, 143, VERDE)
-            boton("DESINSTALAR", 165, 94, 143, 0x853737)
-            boton("VOLVER", 12, 166, 296, AZUL)
-            x, y = esperar_toque()
-            if 166 <= y <= 204 and 12 <= x <= 308:
-                return
-            if 94 <= y <= 132:
-                if 12 <= x <= 155:
-                    print("Ejecutando:", nombre)
-                    ok = manager.ejecutar(nombre)
-                    M5.Lcd.fillScreen(FONDO)
-                    texto("Ejecucion correcta" if ok else "Error ejecucion", 15, 80)
-                    boton("VOLVER", 12, 166, 296, AZUL)
-                    esperar_toque()
-                elif 165 <= x <= 308:
-                    M5.Lcd.fillScreen(FONDO)
-                    texto("CONFIRMAR BORRADO", 12, 20, 2)
-                    texto(nombre[:35], 15, 76)
-                    texto("Se borrara su archivo .py", 15, 100)
-                    boton("SI, BORRAR", 12, 166, 143, 0x853737)
-                    boton("CANCELAR", 165, 166, 143, AZUL)
-                    xx, yy = esperar_toque()
-                    if 166 <= yy <= 204 and 12 <= xx <= 155:
-                        ok, mensaje = manager.desinstalar(nombre)
-                        M5.Lcd.fillScreen(FONDO)
-                        texto(mensaje, 15, 85)
-                        boton("VOLVER", 12, 166, 296, AZUL)
-                        esperar_toque()
-                        if ok:
-                            return
     try:
         import wifi_v15
         if wifi_v15.load():
@@ -294,7 +297,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18 iniciado")
+    print("M5-AI Builder V0.18a iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -305,11 +308,11 @@ def iniciar():
                     wifi_last=connected; zonas=dibujar()
             except Exception: pass
         if M5.BtnA.wasPressed():
-            paginas = max(1, (len(manager.listar()) + 2) // 3)
+            paginas = max(1, (len(all_apps()) + 2) // 3)
             pagina = (pagina - 1) % paginas
             zonas = dibujar()
         elif M5.BtnC.wasPressed():
-            paginas = max(1, (len(manager.listar()) + 2) // 3)
+            paginas = max(1, (len(all_apps()) + 2) // 3)
             pagina = (pagina + 1) % paginas
             zonas = dibujar()
         elif M5.BtnB.wasPressed():
@@ -322,7 +325,7 @@ def iniciar():
                 if 12 <= x <= 155:
                     try:
                         import wifi_v15
-                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Aplicaciones locales"])
+                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Instalar desde recibidos"])
                         if k==0: wifi_v15.menu()
                         elif k==2: wifi_v15.ble_keyboard_test()
                         elif k==3: wifi_v15.ble_psk_test()
@@ -358,12 +361,12 @@ def iniciar():
                         time.sleep_ms(50)
                     zonas = dibujar()
             elif 12 <= x <= 308:
-                for y1, y2, nombre in zonas:
+                for y1, y2, nombre,local in zonas:
                     if y1 <= y <= y2:
                         while M5.Touch.getCount() > 0:
                             M5.update()
                             time.sleep_ms(40)
-                        gestionar(nombre)
+                        gestionar_app(nombre,local)
                         zonas = dibujar()
                         break
         anterior = pulsado
