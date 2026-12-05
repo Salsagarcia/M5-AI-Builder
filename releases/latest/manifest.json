@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 9,
+  "revision": 10,
   "applications": [
     {
       "name": "prueba_github",
@@ -43,6 +43,13 @@
       "path": "apps/diagnostico_espnow_core2.py",
       "sha256": "b92dce790a27b63d4d4e3aa3817f8bb0c29b791e844827a170cb0ef5c8548bfc",
       "bytes": 2157
+    },
+    {
+      "name": "nivel_ingenieria_core2",
+      "version": "0.1",
+      "path": "apps/nivel_ingenieria_core2.py",
+      "sha256": "8e06c962a1f11388d1beea672078d5e9222a0e1f98c1a98fa73a521b654cac96",
+      "bytes": 960
     }
   ]
 }
