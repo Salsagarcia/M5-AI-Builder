@@ -80,82 +80,33 @@ def auto():
     reset_auto()
     return auto_tick()
 
-def text(s,x,y):
-    M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,BG); M5.Lcd.drawString(str(s),x,y)
+def text(*args,**kwargs):
+    import core_payload as ui
+    return ui.text(*args,**kwargs)
 
-def screen(s):
-    M5.Lcd.fillScreen(BG); text(s,8,8)
+def screen(*args,**kwargs):
+    import core_payload as ui
+    return ui.screen(*args,**kwargs)
 
-def button(s,x,y,w,h,color=0x315875):
-    M5.Lcd.fillRect(x,y,w,h,color)
-    M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,color); M5.Lcd.drawString(str(s),x+3,y+8)
+def button(*args,**kwargs):
+    import core_payload as ui
+    return ui.button(*args,**kwargs)
 
-def flash_button(s,x,y,w,h):
-    button(s,x,y,w,h,0x168447); time.sleep_ms(200)
+def flash_button(*args,**kwargs):
+    import core_payload as ui
+    return ui.flash_button(*args,**kwargs)
 
-def touch():
-    while True:
-        M5.update()
-        if not M5.Touch.getCount(): break
-        time.sleep_ms(30)
-    while True:
-        M5.update()
-        if M5.Touch.getCount():
-            p=M5.Touch.getTouchPointRaw(0); x,y=p[0],p[1]
-            while M5.Touch.getCount(): M5.update(); time.sleep_ms(30)
-            return x,y
-        time.sleep_ms(30)
+def touch(*args,**kwargs):
+    import core_payload as ui
+    return ui.touch(*args,**kwargs)
 
-def choose(title,items):
-    page=0
-    while True:
-        screen(title)
-        for i,s in enumerate(items[page*5:page*5+5]): button(s[:43],8,28+i*34,304,30)
-        button('<',8,204,65,30); button('VOLVER',85,204,150,30); button('>',247,204,65,30)
-        x,y=touch()
-        if 204<=y<234:
-            if 8<=x<73:
-                flash_button('<',8,204,65,30); page=max(0,page-1)
-            elif 247<=x<312:
-                flash_button('>',247,204,65,30); page=min(max(0,(len(items)-1)//5),page+1)
-            elif 85<=x<235:
-                flash_button('VOLVER',85,204,150,30); return None
-        elif 28<=y<198 and 8<=x<312 and (y-28)%34<30:
-            i=page*5+(y-28)//34
-            if i<len(items):
-                flash_button(items[i][:43],8,28+(i%5)*34,304,30); return i
+def choose(*args,**kwargs):
+    import core_payload as ui
+    return ui.choose(*args,**kwargs)
 
-def keyboard(title,secret=True):
-    pages=('abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ','0123456789!@#$%^&*()-_=+[]','{};:\'\",.<>/?\\|`~ ')
-    value=''; page=0; reveal=False
-    limit=64 if secret else 32
-    while True:
-        screen(title[:42])
-        text((value if not secret or reveal else '*'*len(value))[-35:],8,25)
-        text(str(len(value))+'/'+str(limit),270,25)
-        chars=pages[page]
-        for i,c in enumerate(chars): button(c if c!=' ' else 'SP',4+(i%10)*31,48+(i//10)*38,29,34)
-        button(('abc','ABC','123','SYM')[(page+1)%4],4,166,65,30)
-        button('BORRAR',73,166,78,30)
-        button('ESPACIO',155,166,78,30)
-        if secret: button('OCULTAR' if reveal else 'VER',237,166,79,30)
-        button('CANCELAR',4,204,150,30); button('OK',166,204,150,30)
-        x,y=touch()
-        for label,bx,by,bw,bh in [(c if c!=' ' else 'SP',4+j%10*31,48+j//10*38,29,34) for j,c in enumerate(chars)]+[(('abc','ABC','123','SYM')[(page+1)%4],4,166,65,30),('BORRAR',73,166,78,30),('ESPACIO',155,166,78,30)]+([('OCULTAR' if reveal else 'VER',237,166,79,30)] if secret else [])+[('CANCELAR',4,204,150,30),('OK',166,204,150,30)]:
-            if bx<=x<bx+bw and by<=y<by+bh:
-                flash_button(label,bx,by,bw,bh); break
-        else: continue
-        if 48<=y<162 and 4<=x<314:
-            i=((y-48)//38)*10+(x-4)//31
-            if i<len(chars) and len(value)<limit: value+=chars[i]
-        elif 166<=y<196:
-            if x<70: page=(page+1)%len(pages)
-            elif x<153: value=value[:-1]
-            elif x<235 and len(value)<limit: value+=' '
-            elif x>=237 and secret: reveal=not reveal
-        elif 204<=y<234:
-            screen('WiFi')
-            return None if x<160 else value
+def keyboard(*args,**kwargs):
+    import core_payload as ui
+    return ui.keyboard(*args,**kwargs)
 
 def wifi_password(title):
     method=choose('Entrada password',['Teclado tactil','Cardputer M5L1'])
