@@ -15,7 +15,7 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.6',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.7',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
 from hardware import MatrixKeyboard
 def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
@@ -53,7 +53,7 @@ def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
 
 def ejecutar():
     M5.begin()
-    choice=read_text('1 txt 2 key 3 del 4 test 5 file 6 pwd','1',1,'123456')
+    choice=read_text('1 txt 2 key 3 del 4 test 5 F1 6 pwd 7 F2','1',1,'1234567')
     if choice is None: return
     if choice=='3':
         if read_text('Borrar clave? S/N','N',1,'SNsn') in ('S','s'):
@@ -68,6 +68,22 @@ def ejecutar():
         with open(PATH,'wb') as f: f.write(k)
         if hasattr(os,'sync'): os.sync()
         if load()!=k: raise ValueError('Clave no guardada')
+    if choice=='7':
+        root=read_text('Carpeta /flash o /sd','/flash',64)
+        if root is None: return
+        if root not in ('/flash','/sd','/flash/outbox','/sd/outbox'): return
+        try:
+            names=sorted(n for n in os.listdir(root) if not n.startswith('.') and n.endswith(('.txt','.csv','.json','.py','.bin')) and len(n)<=64)
+        except OSError: names=[]
+        if not names:
+            draw('Sin archivos compatibles'); time.sleep_ms(2500); return
+        for i,name in enumerate(names):
+            if read_text(name[:36]+' S/N','N',1,'SNsn') in ('S','s'):
+                source=root+'/'+name; break
+        else: return
+        total=os.stat(source)[6]
+        if total>262144:
+            draw('Maximo 256 KiB'); time.sleep_ms(2500); return
     key=load()
     if key is None:
         draw('Crear clave primero'); time.sleep_ms(2000); return
@@ -127,10 +143,10 @@ def ejecutar():
         if state!='read done' or nonce is None or len(nonce)!=16: raise ValueError('Reto invalido')
         enc=mac(key,b'M5L1 enc'+nonce)[:16]; auth=mac(key,b'M5L1 mac'+nonce)
         ackkey=mac(key,b'M5L1 ack key'+nonce)
-        def verify_ack(packet):
+        def verify_ack(packet,domain=None):
             nonlocal state,ack
             if ah is None: raise ValueError('Actualizar Core2: falta ACK')
-            expected=packet[:4]+mac(ackkey,(b'M5L1 password ack' if choice=='6' else b'M5L1 ack')+nonce+packet)[:16]
+            expected=packet[:4]+mac(ackkey,(domain or (b'M5L1 password ack' if choice=='6' else b'M5L1 ack'))+nonce+packet)[:16]
             start=time.ticks_ms()
             while time.ticks_diff(time.ticks_ms(),start)<5000:
                 ack=None; state='read'; b.gattc_read(conn,ah)
@@ -153,6 +169,37 @@ def ejecutar():
                 M5.update(); time.sleep_ms(20)
             if result!=0: raise ValueError('Escritura BLE fallida')
             time.sleep_ms(350)
+        if choice=='7':
+            if ah is None or mtu<26: raise ValueError('Core2/MTU incompatible')
+            size=min(63,mtu-24)
+            def transfer(part,final=False):
+                nonlocal seq
+                M5.update()
+                if M5.BtnA.wasPressed(): raise ValueError('Cancelado')
+                packet=build(part,seq)
+                send(packet)
+                verify_ack(packet,b'M5L1 file2 stored' if final else b'M5L1 file2 ack')
+                seq+=1
+            transfer(b'\x00F2')
+            meta=total.to_bytes(4,'big')+name.encode()
+            for off in range(0,len(meta),size): transfer(b'\x04'+meta[off:off+size])
+            transfer(b'\x05')
+            h=hashlib.sha256(); count=0
+            start=time.ticks_ms()
+            with open(source,'rb') as f:
+                while True:
+                    data=f.read(size)
+                    if not data: break
+                    transfer(b'\x01'+data); h.update(data); count+=len(data)
+                    elapsed=max(1,time.ticks_diff(time.ticks_ms(),start))
+                    draw(name,str(count)+'/'+str(total)+' bytes',str(count*1000//elapsed)+' B/s')
+            if count!=total: raise ValueError('Archivo modificado')
+            digest=h.digest()
+            for off in range(0,32,size): transfer(b'\x02'+digest[off:off+size])
+            transfer(b'\x03',True)
+            draw('Guardado en Core2',name,'SHA256 OK')
+            time.sleep_ms(5000)
+            return
         if choice=='6':
             if ah is None or mtu<26: raise ValueError('Core2/MTU incompatible')
             def transfer(part):

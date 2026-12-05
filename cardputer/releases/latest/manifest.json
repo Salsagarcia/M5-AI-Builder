@@ -1,7 +1,7 @@
 {
   "device": "cardputer_v1_1",
   "schema": 1,
-  "revision": 45,
+  "revision": 46,
   "applications": [
     {
       "name": "prueba_cardputer",
@@ -258,10 +258,10 @@
     },
     {
       "name": "teclado_m5l1_cardputer",
-      "version": "0.6",
+      "version": "0.7",
       "path": "apps/teclado_m5l1_cardputer.py",
-      "bytes": 11243,
-      "sha256": "bc3d972984a0e888fa7df53b47d1f157de426b2c8c482f4deeed9daf63ce5832",
+      "bytes": 13522,
+      "sha256": "5c6fe551d029e067154f206c2486639dd2c41819754ea08e6bf2abc0004e7cec",
       "dependencies": [
         {
           "name": "m5lib_textinput",
