@@ -107,6 +107,12 @@ def keyboard(title,secret=True):
             screen('WiFi')
             return None if x<160 else value
 
+def wifi_password(title):
+    method=choose('Entrada password',['Teclado tactil','Cardputer M5L1'])
+    if method==0: return keyboard(title)
+    if method==1: return ble_psk_test(True)
+    return None
+
 def menu():
     w=wlan()
     while True:
@@ -134,11 +140,11 @@ def menu():
             s,p=a[i]
             action=choose(s[:40],['Conectar','Cambiar password'])
             if action is None: continue
-            if action==1: p=keyboard('Password WiFi')
+            if action==1: p=wifi_password('Password WiFi')
         elif k==1:
             s=keyboard('Nombre SSID',False)
             if not s: continue
-            p=keyboard('Password (vacio si abierta)')
+            p=wifi_password('Password (vacio si abierta)')
         else:
             screen('Buscando redes...')
             try:
@@ -157,8 +163,8 @@ def menu():
             elif saved is not None:
                 action=choose(s[:40],['Usar password guardado','Introducir otro password'])
                 if action is None: continue
-                p=saved if action==0 else keyboard('Password WiFi')
-            else: p=keyboard('Password WiFi')
+                p=saved if action==0 else wifi_password('Password WiFi')
+            else: p=wifi_password('Password WiFi')
         if p is None: continue
         screen('Conectando: '+s[:35])
         if connect(w,s,p):
@@ -364,7 +370,7 @@ def ble_keyboard_test():
 
 # Experimental application-layer PSK channel. No native BLE bonding.
 # Protocol M5L1: fresh 16-byte challenge, AES-CTR + HMAC-SHA256 (encrypt then MAC).
-def ble_psk_test():
+def ble_psk_test(password_mode=False):
     import bluetooth, binascii, hashlib
     try: import cryptolib as crypto
     except ImportError: import ucryptolib as crypto
@@ -384,7 +390,7 @@ def ble_psk_test():
             if len(k)==32: return k
         except OSError: pass
         return None
-    choice=choose('BLE propio - experimental',['Conectar','Crear nueva clave','Borrar clave'])
+    choice=0 if password_mode else choose('BLE propio - experimental',['Conectar','Crear nueva clave','Borrar clave'])
     if choice is None: return
     if choice==2:
         if choose('Revocar clave?',['Cancelar','Borrar'])==1:
@@ -419,6 +425,7 @@ def ble_psk_test():
     conn=None; queue=[]; challenge=None; seq=0; value=''; status='Esperando cliente M5L1'; dirty=True
     rh=None; wh=None; failures=0; restart=True
     filedata=None; filehash=None; filemode=False
+    secret=bytearray(); started=False; received=False; confirmed=False
     dest='/flash/m5_ai_builder/prueba_m5l1.txt'
     def apply_file(plain):
         nonlocal filedata,filehash,filemode,value
@@ -443,7 +450,9 @@ def ble_psk_test():
             value='1024/1024 bytes - SHA256 OK'; filemode=False; filedata=None; filehash=None
         else: raise ValueError('Bloque invalido')
     def irq(e,d):
-        nonlocal conn,challenge,seq,dirty,status,failures,restart,value,filedata,filehash,filemode
+        nonlocal conn,challenge,seq,dirty,status,failures,restart,value,filedata,filehash,filemode,started,received
+        if e==1 or (e==2 and not received):
+            secret[:]=b''; started=False; received=False
         if e==1:
             filedata=None; filehash=None; filemode=False
             conn=d[0]; challenge=None; seq=0; failures=0; queue.clear(); value=''; dirty=True
@@ -461,6 +470,10 @@ def ble_psk_test():
         while True:
             M5.update()
             if M5.BtnA.wasPressed(): break
+            if password_mode and received:
+                if M5.BtnB.wasPressed():
+                    confirmed=True; break
+                if M5.BtnC.wasPressed(): break
             if conn is None and restart:
                 restart=False
                 b.gatts_write(rh,b'')
@@ -489,18 +502,33 @@ def ble_psk_test():
                     plain.extend(bytes(x^y for x,y in zip(ct[i:i+16],stream)))
                 if conn is None or challenge!=n: break
                 try:
-                    if filemode or plain==b'\x00F1': apply_file(bytes(plain))
+                    if password_mode:
+                        if received: raise ValueError('Fin')
+                        if plain==b'\x00P1' and not started:
+                            started=True
+                        elif started and plain[0]==1 and len(secret)+len(plain)-1<=64 and all(32<=c<=126 for c in plain[1:]):
+                            secret.extend(plain[1:])
+                        elif started and plain==b'\x02': received=True
+                        else: raise ValueError('Protocolo')
+                    elif plain==b'\x00P1': raise ValueError('Modo incorrecto')
+                    elif filemode or plain==b'\x00F1': apply_file(bytes(plain))
                     else: value=ble_apply_text(value,plain)
                 except Exception as ex:
-                    value='Archivo ERROR: '+str(ex); dirty=True
+                    value='Error de protocolo' if password_mode else 'Archivo ERROR: '+str(ex); dirty=True
                     filemode=False; filedata=None; filehash=None
                     b.gap_disconnect(conn); break
                 seq+=1
                 ackkey=mac(key,b'M5L1 ack key'+n)
-                ack=header+mac(ackkey,b'M5L1 ack'+n+packet)[:16]
+                ack=header+mac(ackkey,(b'M5L1 password ack' if password_mode else b'M5L1 ack')+n+packet)[:16]
                 b.gatts_write(ah,ack)
                 status='M5L1 autenticado: %d'%seq; dirty=True
             if dirty:
+                if password_mode:
+                    screen('PASSWORD WIFI - M5L1')
+                    text('Recibido: %d caracteres'%len(secret) if received else 'Esperando Cardputer opcion 6',8,65)
+                    text('B: aceptar / C: cancelar' if received else 'A: cancelar',8,125)
+                    dirty=False
+                    continue
                 screen('BLE PROPIO M5L1 - PRUEBA')
                 text(status,8,40); text('NO introducir passwords',8,65)
                 text(value[:40],8,100); text(value[40:],8,125)
@@ -513,3 +541,6 @@ def ble_psk_test():
             if conn is not None: b.gap_disconnect(conn)
         except Exception: pass
         b.active(False)
+        if password_mode and not confirmed: secret[:]=b''
+    if password_mode and confirmed:
+        result=secret.decode(); secret[:]=b''; return result
