@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 12,
+  "revision": 13,
   "applications": [
     {
       "name": "prueba_github",
@@ -50,6 +50,13 @@
       "path": "apps/nivel_ingenieria_core2.py",
       "sha256": "f3340b425d82f490754cff91d17b5d7eff62caeb5f7bb272a3291857a19488aa",
       "bytes": 1455
+    },
+    {
+      "name": "prueba_m5lib_imu_core2",
+      "version": "0.1",
+      "path": "apps/prueba_m5lib_imu_core2.py",
+      "sha256": "d9facc57617a555cd1cf967c960b7bc8a721171672adf5e065cdbd9e3a0c4fcf",
+      "bytes": 1998
     }
   ]
 }
