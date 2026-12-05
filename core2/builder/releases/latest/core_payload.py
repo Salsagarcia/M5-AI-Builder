@@ -283,7 +283,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18b", 250, 17)
+        texto("V0.18c", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -337,7 +337,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18b iniciado")
+    print("M5-AI Builder V0.18c iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -363,6 +363,7 @@ def iniciar():
             x, y = punto[0], punto[1]
             if 207 <= y <= 235:
                 if 12 <= x <= 155:
+                    wifi_v15.flash_button('AJUSTES',12,207,143,28)
                     try:
                         import wifi_v15
                         k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Instalar desde recibidos","Bibliotecas"])
@@ -382,6 +383,7 @@ def iniciar():
                         esperar_toque()
                     zonas = dibujar()
                 elif 165 <= x <= 308:
+                    wifi_v15.flash_button('CATALOGO',165,207,143,28)
                     print("Abriendo catalogo...")
                     while M5.Touch.getCount() > 0:
                         M5.update()
@@ -407,6 +409,7 @@ def iniciar():
                         while M5.Touch.getCount() > 0:
                             M5.update()
                             time.sleep_ms(40)
+                        wifi_v15.flash_button(('[L] ' if local else '[C] ')+nombre[:26],12,y1,296,37)
                         gestionar_app(nombre,local)
                         zonas = dibujar()
                         break
