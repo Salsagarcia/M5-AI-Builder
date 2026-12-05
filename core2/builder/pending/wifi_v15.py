@@ -141,6 +141,10 @@ def keyboard(title,secret=True):
         if secret: button('OCULTAR' if reveal else 'VER',237,166,79,30)
         button('CANCELAR',4,204,150,30); button('OK',166,204,150,30)
         x,y=touch()
+        for label,bx,by,bw,bh in [(c if c!=' ' else 'SP',4+j%10*31,48+j//10*38,29,34) for j,c in enumerate(chars)]+[(('abc','ABC','123','SYM')[(page+1)%4],4,166,65,30),('BORRAR',73,166,78,30),('ESPACIO',155,166,78,30)]+([('OCULTAR' if reveal else 'VER',237,166,79,30)] if secret else [])+[('CANCELAR',4,204,150,30),('OK',166,204,150,30)]:
+            if bx<=x<bx+bw and by<=y<by+bh:
+                flash_button(label,bx,by,bw,bh); break
+        else: continue
         if 48<=y<162 and 4<=x<314:
             i=((y-48)//38)*10+(x-4)//31
             if i<len(chars) and len(value)<limit: value+=chars[i]
