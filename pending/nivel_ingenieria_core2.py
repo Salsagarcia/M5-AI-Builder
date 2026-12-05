@@ -14,17 +14,25 @@ def ejecutar():
         lcd.drawString(s,x,y)
     lcd.fillScreen(bg)
     text('CONVERSOR PENDIENTE',12,12,2)
-    text('V0.2 | Grados / % / mm/m',12,43)
+    text('V0.2.1 | Grados / % / mm/m',12,43)
     text('A -0.5   B +0.5   C Salir',12,212)
-    text('Toque pantalla: poner a cero',12,190)
+    lcd.fillRect(180,188,128,20,0x315875)
+    lcd.setTextSize(1)
+    lcd.setTextColor(0xffffff,0x315875)
+    lcd.drawString('PONER A CERO',190,192)
     touched=False
     while True:
         M5.update()
         if M5.BtnC.wasPressed(): return True
-        if M5.BtnA.wasPressed(): angle=max(-450,angle-5)
-        if M5.BtnB.wasPressed(): angle=min(450,angle+5)
+        minus=M5.BtnA.wasPressed()
+        plus=M5.BtnB.wasPressed()
         touch=M5.Touch.getCount()>0
-        if touch and not touched: angle=0
+        if minus: angle=max(-450,angle-5)
+        elif plus: angle=min(450,angle+5)
+        elif touch and not touched:
+            point=M5.Touch.getTouchPointRaw(0)
+            if 180<=point[0]<=308 and 188<=point[1]<208:
+                angle=0
         touched=touch
         if angle!=last:
             deg=angle/10
