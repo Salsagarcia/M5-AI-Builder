@@ -15,7 +15,7 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.7',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.8',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
 from hardware import MatrixKeyboard
 def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
@@ -51,9 +51,42 @@ def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
                 time.sleep_ms(20)
     finally: kb.deinit()
 
+def menu_principal():
+    lcd=M5.Lcd; bg=0x102638
+    kb=MatrixKeyboard()
+    labels=('Enviar texto','Configurar clave','Borrar clave','Test de seguridad','Archivo de prueba F1','Password WiFi','Enviar archivo F2','Recibir archivo R2')
+    try:
+        lcd.fillScreen(bg); lcd.setTextSize(1)
+        lcd.setTextColor(0x54c9ff,bg)
+        lcd.drawString('M5L1 V0.8 - MENU PRINCIPAL',4,3)
+        for i,label in enumerate(labels):
+            y=17+i*13
+            color=0x18394d if i%2==0 else bg
+            lcd.fillRect(2,y,236,13,color)
+            lcd.setTextColor(0x54c9ff,color)
+            lcd.drawString(str(i+1),6,y+2)
+            lcd.setTextColor(0xffffff,color)
+            lcd.drawString(label,23,y+2)
+        lcd.setTextColor(0x54c9ff,bg)
+        lcd.drawString('Tecla 1-8 | G0 salir',4,124)
+        while True:
+            M5.update(); kb.tick()
+            if M5.BtnA.wasPressed(): return None
+            if kb.is_pressed():
+                k=kb.get_key()
+                if isinstance(k,int) and 49<=k<=56:
+                    while kb.is_key_pressed(k):
+                        M5.update(); kb.tick()
+                        if M5.BtnA.wasPressed(): return None
+                        while kb.is_pressed(): kb.get_key()
+                        time.sleep_ms(5)
+                    return chr(k)
+            time.sleep_ms(20)
+    finally: kb.deinit()
+
 def ejecutar():
     M5.begin()
-    choice=read_text('1 txt 2 key 3 del 4 test 5 F1 6 pwd 7 F2','1',1,'1234567')
+    choice=menu_principal()
     if choice is None: return
     if choice=='3':
         if read_text('Borrar clave? S/N','N',1,'SNsn') in ('S','s'):
@@ -169,6 +202,72 @@ def ejecutar():
                 M5.update(); time.sleep_ms(20)
             if result!=0: raise ValueError('Escritura BLE fallida')
             time.sleep_ms(350)
+        if choice=='8':
+            if ah is None or mtu<72: raise ValueError('MTU minimo 72')
+            root='/flash/inbox'
+            try: os.mkdir(root)
+            except OSError: pass
+            tmp=root+'/.incoming'
+            target=None; f=None; meta=bytearray(); count=0; total=None; digest=None
+            def command(part,domain):
+                nonlocal seq
+                packet=build(part,seq); send(packet); verify_ack(packet,domain); seq+=1
+            def pull():
+                nonlocal seq,state,ack
+                packet=build(b'\x01',seq); send(packet)
+                header=packet[:4]
+                start=time.ticks_ms()
+                while time.ticks_diff(time.ticks_ms(),start)<5000:
+                    ack=None; state='read'; b.gattc_read(conn,ah)
+                    wait(('read done','read error'),2000)
+                    if ack and len(ack)>=21 and ack[:4]==header:
+                        ct=ack[4:-16]
+                        if ack[-16:]==mac(mac(key,b'M5L1 reverse mac'+nonce),b'M5L1 reverse data'+nonce+header+ct)[:16]:
+                            aes=crypto.aes(mac(key,b'M5L1 reverse enc'+nonce)[:16],1)
+                            out=bytearray()
+                            for i in range(0,len(ct),16):
+                                pad=aes.encrypt(header+(i//16).to_bytes(4,'big')+bytes(8))
+                                out.extend(bytes(x^y for x,y in zip(ct[i:i+16],pad)))
+                            seq+=1; return bytes(out)
+                    time.sleep_ms(100)
+                raise ValueError('R2 autenticacion')
+            try:
+                command(b'\x00R2',b'M5L1 reverse ready')
+                h=hashlib.sha256()
+                while True:
+                    M5.update()
+                    if M5.BtnA.wasPressed(): raise ValueError('Cancelado')
+                    part=pull(); k=part[0]; d=part[1:]
+                    if k==4 and total is None and len(meta)+len(d)<=68: meta.extend(d)
+                    elif k==5 and total is None and not d:
+                        total=int.from_bytes(meta[:4],'big'); name=bytes(meta[4:]).decode()
+                        if total>262144 or not name or name.startswith('.') or len(name)>64 or not all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in name): raise ValueError('Nombre/tamano')
+                        if name in os.listdir(root): raise ValueError('Ya existe')
+                        target=root+'/'+name; f=open(tmp,'wb')
+                    elif k==1 and f is not None and digest is None and count+len(d)<=total:
+                        if f.write(d)!=len(d): raise OSError('Disco')
+                        h.update(d); count+=len(d); draw(name,str(count)+'/'+str(total)+' bytes')
+                    elif k==2 and f is not None and count==total and len(d)==32 and digest is None: digest=d
+                    elif k==3 and not d and f is not None and digest is not None:
+                        f.close(); f=None
+                        if h.digest()!=digest: raise ValueError('SHA')
+                        os.rename(tmp,target)
+                        if hasattr(os,'sync'): os.sync()
+                        check=hashlib.sha256()
+                        with open(target,'rb') as g:
+                            while True:
+                                block=g.read(1024)
+                                if not block: break
+                                check.update(block)
+                        if check.digest()!=digest:
+                            os.remove(target); raise ValueError('SHA flash')
+                        command(b'\x02',b'M5L1 reverse stored')
+                        draw('Guardado SHA256 OK',name,root); time.sleep_ms(5000); return
+                    else: raise ValueError('Trama R2')
+            finally:
+                if f is not None: f.close()
+                try: os.remove(tmp)
+                except OSError: pass
         if choice=='7':
             if ah is None or mtu<26: raise ValueError('Core2/MTU incompatible')
             size=min(63,mtu-24)
