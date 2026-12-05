@@ -51,9 +51,42 @@ def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
                 time.sleep_ms(20)
     finally: kb.deinit()
 
+def menu_principal():
+    lcd=M5.Lcd; bg=0x102638
+    kb=MatrixKeyboard()
+    labels=('Enviar texto','Configurar clave','Borrar clave','Test de seguridad','Archivo de prueba F1','Password WiFi','Enviar archivo F2','Recibir archivo R2')
+    try:
+        lcd.fillScreen(bg); lcd.setTextSize(1)
+        lcd.setTextColor(0x54c9ff,bg)
+        lcd.drawString('M5L1 V0.8 - MENU PRINCIPAL',4,3)
+        for i,label in enumerate(labels):
+            y=17+i*13
+            color=0x18394d if i%2==0 else bg
+            lcd.fillRect(2,y,236,13,color)
+            lcd.setTextColor(0x54c9ff,color)
+            lcd.drawString(str(i+1),6,y+2)
+            lcd.setTextColor(0xffffff,color)
+            lcd.drawString(label,23,y+2)
+        lcd.setTextColor(0x54c9ff,bg)
+        lcd.drawString('Tecla 1-8 | G0 salir',4,124)
+        while True:
+            M5.update(); kb.tick()
+            if M5.BtnA.wasPressed(): return None
+            if kb.is_pressed():
+                k=kb.get_key()
+                if isinstance(k,int) and 49<=k<=56:
+                    while kb.is_key_pressed(k):
+                        M5.update(); kb.tick()
+                        if M5.BtnA.wasPressed(): return None
+                        while kb.is_pressed(): kb.get_key()
+                        time.sleep_ms(5)
+                    return chr(k)
+            time.sleep_ms(20)
+    finally: kb.deinit()
+
 def ejecutar():
     M5.begin()
-    choice=read_text('1 txt 2 key 3 del 4 test 5 F1 6 pwd 7 F2 8 RX','1',1,'12345678')
+    choice=menu_principal()
     if choice is None: return
     if choice=='3':
         if read_text('Borrar clave? S/N','N',1,'SNsn') in ('S','s'):
