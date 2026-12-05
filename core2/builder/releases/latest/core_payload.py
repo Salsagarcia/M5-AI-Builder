@@ -51,7 +51,7 @@ def archivos():
             n,d,z=rows[i-2]; src=path+'/'+n
             if d: path=src; continue
             while True:
-                k=ui.choose(n[:40],['Ver contenido','Detalles','Copiar a recibidos','Renombrar','Borrar'])
+                k=ui.choose(n[:40],['Ver contenido','Detalles','Copiar a recibidos','Renombrar','Borrar','Enviar Cardputer'])
                 if k is None: break
                 try:
                     if k==0:
@@ -83,6 +83,9 @@ def archivos():
                             try: os.remove(tmp)
                             except OSError: pass
                         ui.choose('Copia guardada',[])
+                    elif k==5:
+                        if not writable(path): ui.choose('Copiar a recibidos primero',[]); continue
+                        if ui.choose('Enviar '+n[:30],['Cancelar','Enviar'])==1: ui.ble_psk_test(source=src)
                     elif k in (3,4):
                         if not writable(path):
                             ui.choose('Carpeta protegida',[]); continue
@@ -119,7 +122,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.17g", 250, 17)
+        texto("V0.17h", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -208,7 +211,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.17g iniciado")
+    print("M5-AI Builder V0.17h iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
