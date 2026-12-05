@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 15,
+  "revision": 16,
   "applications": [
     {
       "name": "prueba_github",
@@ -64,6 +64,13 @@
       "path": "apps/instalar_m5lib_imu_core2.py",
       "sha256": "a369a323cde38c3de445da182621f7bee3093f8cec59f1df0ed586b1cf8de6b6",
       "bytes": 2824
+    },
+    {
+      "name": "diagnostico_core2",
+      "version": "0.1",
+      "path": "apps/diagnostico_core2.py",
+      "sha256": "dcf77eb9bea7546e0c06c501033ffd883b67c03343c001caf5f491c7a2ed3627",
+      "bytes": 2170
     }
   ]
 }
