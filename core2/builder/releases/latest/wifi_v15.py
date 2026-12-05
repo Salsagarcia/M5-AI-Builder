@@ -81,29 +81,47 @@ def choose(title,items):
 
 def keyboard(title,secret=True):
     pages=('abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ','0123456789!@#$%^&*()-_=+[]','{};:\'\",.<>/?\\|`~ ')
-    value=''; page=0
+    value=''; page=0; reveal=False
+    limit=64 if secret else 32
     while True:
-        screen(title); text(('*'*len(value) if secret else value)[-43:],8,25)
+        screen(title[:42])
+        text((value if not secret or reveal else '*'*len(value))[-35:],8,25)
+        text(str(len(value))+'/'+str(limit),270,25)
         chars=pages[page]
         for i,c in enumerate(chars): button(c if c!=' ' else 'SP',4+(i%10)*31,48+(i//10)*38,29,34)
-        button('abc/ABC/123',4,166,110,30); button('BORRAR',118,166,94,30); button('ESPACIO',216,166,100,30)
+        button(('abc','ABC','123','SYM')[(page+1)%4],4,166,65,30)
+        button('BORRAR',73,166,78,30)
+        button('ESPACIO',155,166,78,30)
+        if secret: button('OCULTAR' if reveal else 'VER',237,166,79,30)
         button('CANCELAR',4,204,150,30); button('OK',166,204,150,30)
         x,y=touch()
         if 48<=y<162 and 4<=x<314:
             i=((y-48)//38)*10+(x-4)//31
-            if i<len(chars) and len(value)<64: value+=chars[i]
+            if i<len(chars) and len(value)<limit: value+=chars[i]
         elif 166<=y<196:
-            if x<116: page=(page+1)%len(pages)
-            elif x<214: value=value[:-1]
-            elif len(value)<64: value+=' '
-        elif 204<=y<234: return None if x<160 else value
+            if x<70: page=(page+1)%len(pages)
+            elif x<153: value=value[:-1]
+            elif x<235 and len(value)<limit: value+=' '
+            elif x>=237 and secret: reveal=not reveal
+        elif 204<=y<234:
+            screen('WiFi')
+            return None if x<160 else value
 
 def menu():
     w=wlan()
     while True:
         a=load(); status=w.ifconfig()[0] if w.isconnected() else 'Sin conexion'
-        k=choose('WiFi: '+status,['Buscar redes','Red oculta / manual','Redes guardadas','Olvidar red guardada','Reconectar guardadas'])
+        k=choose('WiFi: '+status,['Buscar redes','Red oculta / manual','Redes guardadas','Olvidar red guardada','Reconectar guardadas','Estado WiFi','Desconectar WiFi'])
         if k is None: return
+        if k==5:
+            if w.isconnected():
+                try: name=w.config('essid')
+                except Exception: name='Red conectada'
+                choose('Estado WiFi',[str(name)[:40],'IP: '+w.ifconfig()[0]])
+            else: choose('Sin conexion',[])
+            continue
+        if k==6:
+            w.disconnect(); w.active(False); return
         if k==3:
             i=choose('Olvidar red',[s for s,p in a])
             if i is not None and choose('Confirmar: '+a[i][0],['Cancelar','Olvidar'])==1: del a[i]; save(a)
@@ -114,6 +132,9 @@ def menu():
             i=choose('Redes guardadas',[s for s,p in a])
             if i is None: continue
             s,p=a[i]
+            action=choose(s[:40],['Conectar','Cambiar password'])
+            if action is None: continue
+            if action==1: p=keyboard('Password WiFi')
         elif k==1:
             s=keyboard('Nombre SSID',False)
             if not s: continue
@@ -130,7 +151,14 @@ def menu():
             except Exception: choose('Error escaneo',[]); continue
             i=choose('Redes disponibles',[s[:29]+' '+str(rows[s][0])+'dBm' for s in names])
             if i is None: continue
-            s=names[i]; p='' if rows[s][1]==0 else keyboard('Password: '+s[:28])
+            s=names[i]
+            saved=next((v[1] for v in a if v[0]==s),None)
+            if rows[s][1]==0: p=''
+            elif saved is not None:
+                action=choose(s[:40],['Usar password guardado','Introducir otro password'])
+                if action is None: continue
+                p=saved if action==0 else keyboard('Password WiFi')
+            else: p=keyboard('Password WiFi')
         if p is None: continue
         screen('Conectando: '+s[:35])
         if connect(w,s,p):
