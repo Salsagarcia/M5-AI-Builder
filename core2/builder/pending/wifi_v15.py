@@ -484,6 +484,60 @@ def ble_psk_test(password_mode=False):
     filedata=None; filehash=None; filemode=False
     secret=bytearray(); started=False; received=False; confirmed=False
     dest='/flash/m5_ai_builder/prueba_m5l1.txt'
+    real=False; rf=None; meta=bytearray(); digest=bytearray(); total=0; count=0; target=None
+    inbox='/flash/m5_ai_builder/inbox'
+    tmp=inbox+'/.incoming'
+    def cleanup():
+        nonlocal rf,real
+        if rf is not None:
+            rf.close(); rf=None
+        if real:
+            try: os.remove(tmp)
+            except OSError: pass
+        real=False
+    def real_file(plain):
+        nonlocal real,rf,meta,digest,total,count,target,value
+        if plain==b'\x00F2':
+            cleanup()
+            try: os.mkdir(inbox)
+            except OSError: pass
+            real=True; meta=bytearray(); digest=bytearray(); count=0; target=None
+            value='Esperando nombre y tamano'; return
+        k=plain[0]; data=plain[1:]
+        if k==4 and target is None and len(meta)+len(data)<=68:
+            meta.extend(data)
+        elif k==5 and not data and target is None:
+            total=int.from_bytes(meta[:4],'big')
+            name=bytes(meta[4:]).decode()
+            if not name or name.startswith('.') or len(name)>64 or not all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in name) or total>262144: raise ValueError('Nombre/tamano')
+            target=inbox+'/'+name
+            if name in os.listdir(inbox): raise ValueError('Ya existe')
+            rf=open(tmp,'wb')
+        elif k==1 and rf is not None and not digest and count+len(data)<=total:
+            if rf.write(data)!=len(data): raise ValueError('Disco')
+            count+=len(data); value='%d/%d bytes'%(count,total)
+        elif k==2 and rf is not None and count==total and len(digest)+len(data)<=32:
+            digest.extend(data)
+        elif k==3 and not data and rf is not None and count==total and len(digest)==32:
+            rf.close(); rf=None
+            h=hashlib.sha256()
+            with open(tmp,'rb') as f:
+                while True:
+                    block=f.read(1024)
+                    if not block: break
+                    h.update(block)
+            if not equal(h.digest(),digest): raise ValueError('SHA')
+            os.rename(tmp,target)
+            if hasattr(os,'sync'): os.sync()
+            h=hashlib.sha256()
+            with open(target,'rb') as f:
+                while True:
+                    block=f.read(1024)
+                    if not block: break
+                    h.update(block)
+            if not equal(h.digest(),digest): raise ValueError('Lectura final')
+            value='Guardado SHA256 OK: '+target.split('/')[-1]; real=False
+        else: raise ValueError('Trama F2')
     def apply_file(plain):
         nonlocal filedata,filehash,filemode,value
         if plain==b'\x00F1':
@@ -532,6 +586,7 @@ def ble_psk_test(password_mode=False):
                     confirmed=True; break
                 if M5.BtnC.wasPressed(): break
             if conn is None and restart:
+                cleanup()
                 restart=False
                 b.gatts_write(rh,b'')
                 b.gatts_write(ah,b'')
@@ -558,6 +613,7 @@ def ble_psk_test(password_mode=False):
                     stream=aes.encrypt(header+(i//16).to_bytes(4,'big')+bytes(8))
                     plain.extend(bytes(x^y for x,y in zip(ct[i:i+16],stream)))
                 if conn is None or challenge!=n: break
+                domain=b'M5L1 ack'
                 try:
                     if password_mode:
                         if received: raise ValueError('Fin')
@@ -568,15 +624,19 @@ def ble_psk_test(password_mode=False):
                         elif started and plain==b'\x02': received=True
                         else: raise ValueError('Protocolo')
                     elif plain==b'\x00P1': raise ValueError('Modo incorrecto')
+                    elif real or plain==b'\x00F2':
+                        domain=b'M5L1 file2 stored' if plain==b'\x03' else b'M5L1 file2 ack'
+                        real_file(bytes(plain))
                     elif filemode or plain==b'\x00F1': apply_file(bytes(plain))
                     else: value=ble_apply_text(value,plain)
                 except Exception as ex:
                     value='Error de protocolo' if password_mode else 'Archivo ERROR: '+str(ex); dirty=True
+                    cleanup()
                     filemode=False; filedata=None; filehash=None
                     b.gap_disconnect(conn); break
                 seq+=1
                 ackkey=mac(key,b'M5L1 ack key'+n)
-                ack=header+mac(ackkey,(b'M5L1 password ack' if password_mode else b'M5L1 ack')+n+packet)[:16]
+                ack=header+mac(ackkey,(b'M5L1 password ack' if password_mode else domain)+n+packet)[:16]
                 b.gatts_write(ah,ack)
                 status='M5L1 autenticado: %d'%seq; dirty=True
             if dirty:
@@ -598,6 +658,7 @@ def ble_psk_test(password_mode=False):
             if conn is not None: b.gap_disconnect(conn)
         except Exception: pass
         b.active(False)
+        cleanup()
         if password_mode and not confirmed: secret[:]=b''
     if password_mode and confirmed:
         result=secret.decode(); secret[:]=b''; return result
