@@ -27,7 +27,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.17d", 250, 17)
+        texto("V0.17e", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -102,7 +102,7 @@ def iniciar():
         if wifi_v15.load():
             wifi_v15.auto()
     except Exception as e:
-        print("WiFi auto:", repr(e))
+        print("WiFi auto: error")
     zonas = dibujar()
     import core_boot
     if core_boot.pending():
@@ -114,9 +114,18 @@ def iniciar():
             machine.reset()
         zonas = dibujar()
     anterior = False
-    print("M5-AI Builder V0.17d iniciado")
+    wifi_last=None
+    wifi_poll=time.ticks_ms()
+    print("M5-AI Builder V0.17e iniciado")
     while True:
         M5.update()
+        if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
+            wifi_poll=time.ticks_ms()
+            try:
+                connected=wifi_v15.auto_tick()
+                if connected!=wifi_last:
+                    wifi_last=connected; zonas=dibujar()
+            except Exception: pass
         if M5.BtnA.wasPressed():
             paginas = max(1, (len(manager.listar()) + 2) // 3)
             pagina = (pagina - 1) % paginas
