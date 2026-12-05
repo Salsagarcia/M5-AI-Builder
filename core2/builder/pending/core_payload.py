@@ -27,7 +27,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.17b", 250, 17)
+        texto("V0.17c", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -114,7 +114,7 @@ def iniciar():
             machine.reset()
         zonas = dibujar()
     anterior = False
-    print("M5-AI Builder V0.16l iniciado")
+    print("M5-AI Builder V0.17c iniciado")
     while True:
         M5.update()
         if M5.BtnA.wasPressed():
@@ -143,9 +143,9 @@ def iniciar():
                             import core_ota
                             core_ota.menu()
                     except Exception as e:
-                        print("Error WiFi:", repr(e))
+                        print("Error en ajustes")
                         M5.Lcd.fillScreen(FONDO)
-                        texto("Error WiFi: " + str(e)[:35], 8, 80)
+                        texto("Error en ajustes", 8, 80)
                         esperar_toque()
                     zonas = dibujar()
                 elif 165 <= x <= 308:
