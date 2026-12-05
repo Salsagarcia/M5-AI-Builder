@@ -15,11 +15,45 @@ def load():
     return None
 def draw(a,b='',c=''):
     M5.Lcd.fillScreen(0x102638); M5.Lcd.setTextSize(1); M5.Lcd.setTextColor(0xffffff,0x102638)
-    for i,s in enumerate(('M5L1 V0.5',a,b,c,'G0 salir')):
+    for i,s in enumerate(('M5L1 V0.6',a,b,c,'G0 salir')):
         M5.Lcd.drawString(s[:36],4,5+i*24)
+from hardware import MatrixKeyboard
+def read_password(title,initial='',maxlen=64,allowed=None,validate=None):
+    s=initial[:maxlen]; kb=MatrixKeyboard(); lcd=M5.Lcd; bg=0x102638
+    try:
+        while True:
+            lcd.fillScreen(bg); lcd.setTextSize(1)
+            lcd.setTextColor(0x54c9ff,bg); lcd.drawString(title[:36],4,4)
+            lcd.setTextColor(0xffffff,bg)
+            lcd.drawString('*'*min(len(s),30)+'_',4,35)
+            lcd.drawString('%d/%d'%(len(s),maxlen),4,55)
+            lcd.drawString('ENTER aceptar / DEL borrar',4,90)
+            lcd.drawString('G0 cancelar',4,110)
+            while True:
+                M5.update(); kb.tick()
+                if M5.BtnA.wasPressed(): return None
+                if kb.is_pressed():
+                    k=kb.get_key()
+                    if not isinstance(k,int): continue
+                    while kb.is_key_pressed(k):
+                        M5.update(); kb.tick()
+                        if M5.BtnA.wasPressed(): return None
+                        while kb.is_pressed(): kb.get_key()
+                        time.sleep_ms(5)
+                    if k in (10,13):
+                        if validate is None or validate(s): return s
+                        lcd.drawString('Nombre no valido',4,72)
+                        continue
+                    if k in (8,127): s=s[:-1]; break
+                    if 32<=k<=126 and len(s)<maxlen:
+                        ch=chr(k)
+                        if allowed is None or ch in allowed: s+=ch; break
+                time.sleep_ms(20)
+    finally: kb.deinit()
+
 def ejecutar():
     M5.begin()
-    choice=read_text('1 texto 2 clave 3 borrar 4 test 5 archivo','1',1,'12345')
+    choice=read_text('1 txt 2 key 3 del 4 test 5 file 6 pwd','1',1,'123456')
     if choice is None: return
     if choice=='3':
         if read_text('Borrar clave? S/N','N',1,'SNsn') in ('S','s'):
@@ -96,7 +130,7 @@ def ejecutar():
         def verify_ack(packet):
             nonlocal state,ack
             if ah is None: raise ValueError('Actualizar Core2: falta ACK')
-            expected=packet[:4]+mac(ackkey,b'M5L1 ack'+nonce+packet)[:16]
+            expected=packet[:4]+mac(ackkey,(b'M5L1 password ack' if choice=='6' else b'M5L1 ack')+nonce+packet)[:16]
             start=time.ticks_ms()
             while time.ticks_diff(time.ticks_ms(),start)<5000:
                 ack=None; state='read'; b.gattc_read(conn,ah)
@@ -119,6 +153,26 @@ def ejecutar():
                 M5.update(); time.sleep_ms(20)
             if result!=0: raise ValueError('Escritura BLE fallida')
             time.sleep_ms(350)
+        if choice=='6':
+            if ah is None or mtu<26: raise ValueError('Core2/MTU incompatible')
+            def transfer(part):
+                nonlocal seq
+                packet=build(part,seq)
+                send(packet)
+                verify_ack(packet)
+                seq+=1
+            transfer(b'\x00P1')
+            pwd=read_password('Password WiFi - ENTER envia')
+            if pwd is None or conn is None: return
+            raw=pwd.encode()
+            size=min(63,mtu-24)
+            for off in range(0,len(raw),size):
+                transfer(b'\x01'+raw[off:off+size])
+            transfer(b'\x02')
+            pwd=None; raw=None
+            draw('Password recibido','Confirmar B en Core2','No confirma conexion WiFi')
+            time.sleep_ms(3500)
+            return
         if choice=='5':
             if ah is None or mtu<26: raise ValueError('Core2/MTU incompatible')
             data=b'0123456789ABCDEF'*64
