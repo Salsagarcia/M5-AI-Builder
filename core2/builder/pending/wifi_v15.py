@@ -427,7 +427,7 @@ def ble_keyboard_test():
 
 # Experimental application-layer PSK channel. No native BLE bonding.
 # Protocol M5L1: fresh 16-byte challenge, AES-CTR + HMAC-SHA256 (encrypt then MAC).
-def ble_psk_test(password_mode=False):
+def ble_psk_test(password_mode=False, source=None):
     import bluetooth, binascii, hashlib
     try: import cryptolib as crypto
     except ImportError: import ucryptolib as crypto
@@ -447,7 +447,7 @@ def ble_psk_test(password_mode=False):
             if len(k)==32: return k
         except OSError: pass
         return None
-    choice=0 if password_mode else choose('BLE propio - experimental',['Conectar','Crear nueva clave','Borrar clave'])
+    choice=0 if password_mode or source else choose('BLE propio - experimental',['Conectar','Crear nueva clave','Borrar clave'])
     if choice is None: return
     if choice==2:
         if choose('Revocar clave?',['Cancelar','Borrar'])==1:
@@ -538,6 +538,32 @@ def ble_psk_test(password_mode=False):
             if not equal(h.digest(),digest): raise ValueError('Lectura final')
             value='Guardado SHA256 OK: '+target.split('/')[-1]; real=False
         else: raise ValueError('Trama F2')
+    def outbound():
+        name=source.rsplit('/',1)[-1]
+        size=os.stat(source)[6]
+        if size>262144 or not name or name.startswith('.') or len(name)>64 or not all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in name): raise ValueError('Nombre/tamano')
+        m=size.to_bytes(4,'big')+name.encode()
+        for i in range(0,len(m),48): yield b'\x04'+m[i:i+48]
+        yield b'\x05'
+        h=hashlib.sha256(); count=0
+        with open(source,'rb') as f:
+            while True:
+                d=f.read(48)
+                if not d: break
+                count+=len(d); h.update(d)
+                yield b'\x01'+d
+        if count!=size: raise ValueError('Tamano cambiado')
+        yield b'\x02'+h.digest()
+        yield b'\x03'
+    stream=None; sent_end=False; stored=False
+    def reverse_packet(part,n,header):
+        aes=crypto.aes(mac(key,b'M5L1 reverse enc'+n)[:16],1)
+        ct=bytearray()
+        for i in range(0,len(part),16):
+            pad=aes.encrypt(header+(i//16).to_bytes(4,'big')+bytes(8))
+            ct.extend(bytes(x^y for x,y in zip(part[i:i+16],pad)))
+        ct=bytes(ct)
+        return header+ct+mac(mac(key,b'M5L1 reverse mac'+n),b'M5L1 reverse data'+n+header+ct)[:16]
     def apply_file(plain):
         nonlocal filedata,filehash,filemode,value
         if plain==b'\x00F1':
@@ -577,7 +603,7 @@ def ble_psk_test(password_mode=False):
         b.config(bond=False,mitm=False,le_secure=True,gap_name='M5-Core2-L')
         ((rh,wh,ah),)=b.gatts_register_services(((service,((readid,bluetooth.FLAG_READ),(writeid,bluetooth.FLAG_WRITE),(ackid,bluetooth.FLAG_READ))),))
         b.gatts_set_buffer(wh,84,False)
-        b.gatts_set_buffer(ah,20,False)
+        b.gatts_set_buffer(ah,84 if source else 20,False)
         while True:
             M5.update()
             if M5.BtnA.wasPressed(): break
@@ -587,6 +613,9 @@ def ble_psk_test(password_mode=False):
                 if M5.BtnC.wasPressed(): break
             if conn is None and restart:
                 cleanup()
+                if stream is not None: stream.close(); stream=None
+                sent_end=False
+                if stored: break
                 restart=False
                 b.gatts_write(rh,b'')
                 b.gatts_write(ah,b'')
@@ -615,7 +644,17 @@ def ble_psk_test(password_mode=False):
                 if conn is None or challenge!=n: break
                 domain=b'M5L1 ack'
                 try:
-                    if password_mode:
+                    if source:
+                        if plain==b'\x00R2' and stream is None:
+                            stream=outbound(); domain=b'M5L1 reverse ready'
+                        elif plain==b'\x01' and stream is not None and not sent_end:
+                            part=next(stream); sent_end=part==b'\x03'
+                            b.gatts_write(ah,reverse_packet(part,n,header)); seq+=1
+                            value='Enviando archivo'; dirty=True; continue
+                        elif plain==b'\x02' and sent_end:
+                            stored=True; domain=b'M5L1 reverse stored'; value='Cardputer SHA256 OK'
+                        else: raise ValueError('Protocolo R2')
+                    elif password_mode:
                         if received: raise ValueError('Fin')
                         if plain==b'\x00P1' and not started:
                             started=True
@@ -646,7 +685,7 @@ def ble_psk_test(password_mode=False):
                     text('B: aceptar / C: cancelar' if received else 'A: cancelar',8,125)
                     dirty=False
                     continue
-                screen('BLE PROPIO M5L1 - PRUEBA')
+                screen('ENVIAR ARCHIVO - OPCION 8' if source else 'BLE PROPIO M5L1 - PRUEBA')
                 text(status,8,40); text('NO introducir passwords',8,65)
                 text(value[:40],8,100); text(value[40:],8,125)
                 text('Rechazos: %d'%failures,8,165); text('A: salir',8,210)
@@ -659,6 +698,7 @@ def ble_psk_test(password_mode=False):
         except Exception: pass
         b.active(False)
         cleanup()
+        if stream is not None: stream.close()
         if password_mode and not confirmed: secret[:]=b''
     if password_mode and confirmed:
         result=secret.decode(); secret[:]=b''; return result
