@@ -39,10 +39,17 @@ def elegir(titulo, opciones, inicial=0):
                             M5.update(); kb.tick()
                             while kb.is_pressed(): kb.get_key()
                             time.sleep_ms(5)
-                        if k in (10,13): return sel
-                        if 49<=k<=57:
-                            if k-49<len(opciones): return k-49
-                            continue
+                        if k in (10,13) or 49<=k<=57:
+                            n=sel if k in (10,13) else k-49
+                            if n>=len(opciones): continue
+                            if top<=n<top+6: y=22+(n-top)*16
+                            else:
+                                lcd.fillScreen(BG); y=58
+                            lcd.fillRect(2,y-2,230,15,0x168447)
+                            lcd.setTextColor(0xffffff,0x168447)
+                            lcd.drawString(('%d. '%(n+1)+opciones[n])[:36],5,y)
+                            time.sleep_ms(200)
+                            return n
                         sel=max(0,min(len(opciones)-1,sel+(-1 if k in (59,119,87) else 1)))
                         if sel<top: top=sel
                         if sel>=top+6: top=sel-5
@@ -201,7 +208,7 @@ def ejecutar():
     seleccion=0
     while True:
         gc.collect()
-        k=elegir('V0.99a '+cp_wifi.status(),['Remote Keyboard','Aplicaciones locales','UIFlow2 temporal','UIFlow2 permanente','Configuracion','Catalogo GitHub','Configuracion WiFi','Actualizar Launcher','Bibliotecas','Modulos externos','Memoria RAM','Actualizar modulos','Copias de seguridad'],seleccion)
+        k=elegir('V0.99b '+cp_wifi.status(),['Remote Keyboard','Aplicaciones locales','UIFlow2 temporal','UIFlow2 permanente','Configuracion','Catalogo GitHub','Configuracion WiFi','Actualizar Launcher','Bibliotecas','Modulos externos','Memoria RAM','Actualizar modulos','Copias de seguridad'],seleccion)
         if k is None: return
         seleccion=k
         if k==0:

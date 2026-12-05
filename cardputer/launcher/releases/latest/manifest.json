@@ -2,9 +2,9 @@
   "device": "cardputer_v1_1",
   "schema": 1,
   "kind": "launcher",
-  "revision": 15,
-  "version": "0.99a",
+  "revision": 16,
+  "version": "0.99b",
   "path": "launcher/releases/latest/launcher.py",
-  "bytes": 10692,
-  "sha256": "62638312d4d9723511f51641be93527a9a9e43f9bd7072e70fa968baaed52ad2"
+  "bytes": 11118,
+  "sha256": "274066b8da33f58ff43bfde1109090ee66a59e8eada3b1a47346e2f87f78a56e"
 }
