@@ -106,6 +106,89 @@ def archivos():
         if k is None: return
         browse(roots[k])
 
+def apps_locales():
+    import os,gc,hashlib
+    import wifi_v15 as ui
+    root=BASE+'/local_apps'
+    inbox=BASE+'/inbox'
+    for d in (root,inbox):
+        try: os.mkdir(d)
+        except OSError: pass
+    def names(d):
+        return sorted(n for n in os.listdir(d) if n.endswith('.py') and len(n)<=64 and not n.startswith('.') and all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in n) and not os.stat(d+'/'+n)[0]&0x4000)
+    def digest(p):
+        h=hashlib.sha256()
+        with open(p,'rb') as f:
+            while True:
+                b=f.read(1024)
+                if not b: break
+                h.update(b)
+        return h.digest()
+    while True:
+        k=ui.choose('APLICACIONES LOCALES',['Instalar desde recibidos','Aplicaciones instaladas','Volver'])
+        if k is None or k==2: return
+        try:
+            rows=names(inbox if k==0 else root)
+            if not rows:
+                ui.choose('Sin aplicaciones',['Volver']); continue
+            i=ui.choose('Seleccionar programa',rows)
+            if i is None: continue
+            n=rows[i]; dst=root+'/'+n
+            if k==0:
+                src=inbox+'/'+n
+                size=os.stat(src)[6]
+                if size>32768 or size==0: raise ValueError('Limite 32 KiB')
+                if n in os.listdir(root):
+                    ui.choose('Ya instalada',['Volver']); continue
+                if ui.choose('Codigo local NO firmado',['Cancelar','Instalar si confias'])!=1: continue
+                tmp=root+'/.install'
+                try:
+                    gc.collect()
+                    with open(src,'rb') as f:
+                        data=f.read(32769)
+                    if len(data)!=size: raise ValueError('Tamano cambiado')
+                    compile(data.decode(),dst,'exec')
+                    del data
+                    gc.collect()
+                    with open(src,'rb') as f,open(tmp,'wb') as g:
+                        while True:
+                            b=f.read(1024)
+                            if not b: break
+                            if g.write(b)!=len(b): raise OSError('Escritura')
+                    if digest(src)!=digest(tmp): raise ValueError('Hash incorrecto')
+                    os.rename(tmp,dst)
+                    if hasattr(os,'sync'): os.sync()
+                finally:
+                    try: os.remove(tmp)
+                    except OSError: pass
+                ui.choose('Instalada - no ejecutada',['Volver'])
+            else:
+                j=ui.choose(n,['Ejecutar','Detalles','Desinstalar','Volver'])
+                if j==0:
+                    if ui.choose('Codigo con acceso al equipo',['Cancelar','Ejecutar si confias'])!=1: continue
+                    gc.collect()
+                    try:
+                        with open(dst,'r') as f: data=f.read()
+                        program=compile(data,dst,'exec')
+                        del data
+                        exec(program,{'__name__':'__main__','__file__':dst})
+                        del program
+                        msg='Ejecucion finalizada'
+                    except Exception as e:
+                        print('App local:',repr(e)); msg=str(e)[:70]
+                    finally: gc.collect()
+                    ui.choose('Resultado',[msg,'Volver'])
+                elif j==1:
+                    import binascii
+                    h=binascii.hexlify(digest(dst)).decode()
+                    ui.choose('Detalles',[n,str(os.stat(dst)[6])+' bytes','Local no firmada',h[:32],h[32:],'Volver'])
+                elif j==2 and ui.choose('Confirmar desinstalacion',['Cancelar','Borrar'])==1:
+                    os.remove(dst)
+                    if hasattr(os,'sync'): os.sync()
+        except Exception as e:
+            print('Apps locales:',repr(e)); ui.choose('Error aplicacion',[str(e)[:70],'Volver'])
+        finally: gc.collect()
+
 def iniciar():
     M5.begin()
     def texto(msg, x, y, tam=1):
@@ -122,7 +205,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.17h", 250, 17)
+        texto("V0.18", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -211,7 +294,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.17h iniciado")
+    print("M5-AI Builder V0.18 iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -239,11 +322,12 @@ def iniciar():
                 if 12 <= x <= 155:
                     try:
                         import wifi_v15
-                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos"])
+                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Aplicaciones locales"])
                         if k==0: wifi_v15.menu()
                         elif k==2: wifi_v15.ble_keyboard_test()
                         elif k==3: wifi_v15.ble_psk_test()
                         elif k==4: archivos()
+                        elif k==5: apps_locales()
                         elif k==1:
                             import core_ota
                             core_ota.menu()
