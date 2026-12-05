@@ -7,3 +7,5 @@
 - If a new module needs a profile not yet supported, extend the shared profile schema and launcher together before releasing its app.
 
 - Future applications storing user data must use the shared m5lib_storage API once available; support internal flash and microSD without hardcoded application storage paths. Never format media automatically.
+
+- UI standard: acknowledge activated controls with green #168447 and white text for 200 ms before dispatch; cursor focus is distinct from activation. Apply to new and revised interfaces on both devices; validate physically.
