@@ -11,6 +11,98 @@ PANEL = 0x30445A
 VERDE = 0x205030
 AZUL = 0x315875
 BLANCO = 0xFFFFFF
+def archivos():
+    import os
+    import wifi_v15 as ui
+    inbox=BASE+'/inbox'
+    try: os.mkdir(inbox)
+    except OSError: pass
+    roots=[inbox,'/flash','/sd']
+    def writable(path):
+        return path==inbox or path.startswith(inbox+'/') or path=='/sd' or path.startswith('/sd/')
+    def valid(n):
+        return bool(n) and not n.startswith('.') and all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in n)
+    def browse(root):
+        path=root
+        while True:
+            try:
+                entries=sorted(os.listdir(path))
+                # Hide credentials and internal Builder directory from general browsing.
+                entries=[n for n in entries if not n.startswith('.') and not (path=='/flash' and n=='m5_ai_builder') and not any(k in n.lower() for k in ('key','password','secret','credential','wifi_v15','psk'))]
+                rows=[]
+                for n in entries:
+                    try:
+                        st=os.stat(path+'/'+n)
+                        rows.append((n,bool(st[0]&0x4000),st[6]))
+                    except OSError: pass
+            except OSError:
+                ui.choose('Carpeta no disponible',[]); return
+            i=ui.choose(path[-40:],['.. Subir','Espacio disponible']+[('[DIR] ' if d else str(z)+' B ')+n for n,d,z in rows])
+            if i is None: return
+            if i==0:
+                if path==root: return
+                path=path.rsplit('/',1)[0]; continue
+            if i==1:
+                try:
+                    v=os.statvfs(path)
+                    ui.choose('Espacio almacenamiento',['Libre: %d KiB'%(v[0]*v[3]//1024),'Total: %d KiB'%(v[0]*v[2]//1024)])
+                except Exception: ui.choose('Espacio no disponible',[])
+                continue
+            n,d,z=rows[i-2]; src=path+'/'+n
+            if d: path=src; continue
+            while True:
+                k=ui.choose(n[:40],['Ver contenido','Detalles','Copiar a recibidos','Renombrar','Borrar'])
+                if k is None: break
+                try:
+                    if k==0:
+                        if not n.lower().endswith(('.txt','.csv','.json','.py','.log','.md')):
+                            ui.choose('Vista solo para texto',[]); continue
+                        with open(src,'rb') as f:
+                            while True:
+                                raw=f.read(240)
+                                if not raw: break
+                                lines=[]
+                                for line in raw.decode('utf-8','replace').split('\n'):
+                                    lines.extend(line[j:j+38] for j in range(0,len(line),38))
+                                if ui.choose('Vista previa - solo lectura',lines+['Siguiente bloque']) is None: break
+                    elif k==1:
+                        ui.choose('Detalles',[n,str(z)+' bytes',path])
+                    elif k==2:
+                        if not valid(n) or n in os.listdir(inbox):
+                            ui.choose('Destino existe o nombre invalido',[]); continue
+                        tmp=inbox+'/.copy'
+                        try:
+                            with open(src,'rb') as f,open(tmp,'wb') as g:
+                                while True:
+                                    b=f.read(1024)
+                                    if not b: break
+                                    if g.write(b)!=len(b): raise OSError('write')
+                            os.rename(tmp,inbox+'/'+n)
+                            if hasattr(os,'sync'): os.sync()
+                        finally:
+                            try: os.remove(tmp)
+                            except OSError: pass
+                        ui.choose('Copia guardada',[])
+                    elif k in (3,4):
+                        if not writable(path):
+                            ui.choose('Carpeta protegida',[]); continue
+                        if k==3:
+                            new=ui.keyboard('Nuevo nombre',False)
+                            if new is None: continue
+                            if not valid(new) or new in os.listdir(path):
+                                ui.choose('Nombre invalido o existente',[]); continue
+                            os.rename(src,path+'/'+new)
+                        elif ui.choose('Borrar '+n[:30],['Cancelar','Confirmar borrado'])==1:
+                            os.remove(src)
+                        else: continue
+                        if hasattr(os,'sync'): os.sync()
+                        break
+                except Exception: ui.choose('Error operacion archivo',[])
+    while True:
+        k=ui.choose('GESTOR DE ARCHIVOS',['Archivos recibidos','Memoria interna','Tarjeta microSD'])
+        if k is None: return
+        browse(roots[k])
+
 def iniciar():
     M5.begin()
     def texto(msg, x, y, tam=1):
@@ -27,7 +119,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.17f", 250, 17)
+        texto("V0.17g", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -116,7 +208,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.17f iniciado")
+    print("M5-AI Builder V0.17g iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -144,10 +236,11 @@ def iniciar():
                 if 12 <= x <= 155:
                     try:
                         import wifi_v15
-                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental"])
+                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos"])
                         if k==0: wifi_v15.menu()
                         elif k==2: wifi_v15.ble_keyboard_test()
                         elif k==3: wifi_v15.ble_psk_test()
+                        elif k==4: archivos()
                         elif k==1:
                             import core_ota
                             core_ota.menu()
