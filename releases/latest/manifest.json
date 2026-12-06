@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 19,
+  "revision": 20,
   "applications": [
     {
       "name": "prueba_github",
@@ -81,10 +81,10 @@
     },
     {
       "name": "diagnostico_sd_core2",
-      "version": "0.1",
+      "version": "0.2",
       "path": "apps/diagnostico_sd_core2.py",
-      "sha256": "02c398d776bb259f060bdb84088cc68a5167ce140e63fb78337f6ed0b80c4a7e",
-      "bytes": 976
+      "sha256": "e357c8ce4e4264b62e83f8b41a6d82f8b1ab097585e4a701dba78b5a5495c24c",
+      "bytes": 1391
     }
   ]
 }
