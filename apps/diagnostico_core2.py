@@ -1,4 +1,4 @@
-# Core2 read-only diagnostics V0.1
+# Core2 diagnostics V0.2
 import M5, time, gc, os, sys
 BASE='/flash/m5_ai_builder'
 def ejecutar():
@@ -43,7 +43,35 @@ def ejecutar():
             except OSError: rows.append(n+': ausente')
         return rows
     tests=[('Memoria RAM',memory),('Almacenamiento',storage),('WiFi',wifi),('Sensor IMU',imu),('Bibliotecas',libraries),('Archivos Builder',files)]
+    def export():
+        import json
+        root=BASE+'/inbox'
+        try: os.mkdir(root)
+        except OSError: pass
+        names=os.listdir(root)
+        n=1
+        while 'diagnostico_%03d.json'%n in names: n+=1
+        name='diagnostico_%03d.json'%n
+        dst=root+'/'+name
+        tmp=dst+'.new'
+        data={'schema':1,'device':'core2','diagnostic_version':'0.2','checks':{}}
+        for title,fn in tests:
+            try: data['checks'][title]={'rows':fn()}
+            except Exception as e: data['checks'][title]={'error':str(e)}
+        try:
+            with open(tmp,'w') as f: json.dump(data,f)
+            with open(tmp) as f: verified=json.load(f)
+            if verified!=data: raise ValueError('Verificacion JSON')
+            os.rename(tmp,dst)
+            if hasattr(os,'sync'): os.sync()
+            ui.choose('INFORME GUARDADO',[name,'Carpeta: inbox','Enviar con Gestor archivos','Volver'])
+        except Exception as e:
+            try: os.remove(tmp)
+            except OSError: pass
+            ui.choose('ERROR EXPORTACION',[str(e)[:40],'Volver'])
     while True:
-        k=ui.choose('DIAGNOSTICO V0.1',[t[0] for t in tests]+['Volver'])
-        if k is None or k>=len(tests): return True
-        report(tests[k][0],tests[k][1])
+        k=ui.choose('DIAGNOSTICO V0.2',[t[0] for t in tests]+['Exportar informe JSON','Volver'])
+        if k is None or k>len(tests): return True
+        if k==len(tests):
+            if ui.choose('Exportar datos e IP?',['Guardar informe','Cancelar'])==0: export()
+        else: report(tests[k][0],tests[k][1])

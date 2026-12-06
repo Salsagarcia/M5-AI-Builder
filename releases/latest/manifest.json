@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 16,
+  "revision": 17,
   "applications": [
     {
       "name": "prueba_github",
@@ -67,10 +67,10 @@
     },
     {
       "name": "diagnostico_core2",
-      "version": "0.1",
+      "version": "0.2",
       "path": "apps/diagnostico_core2.py",
-      "sha256": "dcf77eb9bea7546e0c06c501033ffd883b67c03343c001caf5f491c7a2ed3627",
-      "bytes": 2170
+      "sha256": "77fec8184630f89228b8aa8f289d0b8a3999fdab8a67c4860dea07a9d82f5013",
+      "bytes": 3390
     }
   ]
 }
