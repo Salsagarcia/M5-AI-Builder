@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 17,
+  "revision": 18,
   "applications": [
     {
       "name": "prueba_github",
@@ -71,6 +71,13 @@
       "path": "apps/diagnostico_core2.py",
       "sha256": "77fec8184630f89228b8aa8f289d0b8a3999fdab8a67c4860dea07a9d82f5013",
       "bytes": 3390
+    },
+    {
+      "name": "backup_core2",
+      "version": "0.1",
+      "path": "apps/backup_core2.py",
+      "sha256": "fb8aeee8f230563e654c2c31b9da4b17f5ea413d66ba6976c6862fa6eeda0646",
+      "bytes": 2820
     }
   ]
 }
