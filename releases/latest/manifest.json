@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 21,
+  "revision": 22,
   "applications": [
     {
       "name": "prueba_github",
@@ -74,10 +74,10 @@
     },
     {
       "name": "backup_core2",
-      "version": "0.1",
+      "version": "0.2",
       "path": "apps/backup_core2.py",
-      "sha256": "fb8aeee8f230563e654c2c31b9da4b17f5ea413d66ba6976c6862fa6eeda0646",
-      "bytes": 2820
+      "sha256": "e3571b1192ef6f9545f02715027610b77c1946004056f5a88dc5c707c3153168",
+      "bytes": 5090
     },
     {
       "name": "diagnostico_sd_core2",

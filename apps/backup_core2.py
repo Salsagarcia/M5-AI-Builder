@@ -12,10 +12,7 @@ def digest(p):
     return binascii.hexlify(h.digest()).decode()
 def safe(n):
     return 0<len(n)<=64 and not n.startswith('.') and all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in n) and not any(k in n.lower() for k in ('key','secret','password','credential','psk','wifi'))
-def ejecutar():
-    M5.begin()
-    import wifi_v15 as ui
-    if ui.choose('COPIA V0.1',['Copiar archivos a SD','Volver'])!=0: return True
+def backup(ui):
     if ui.choose('SD sin cifrar',['Confirmar copia','Cancelar'])!=0: return True
     try:
         os.statvfs('/sd')
@@ -60,3 +57,62 @@ def ejecutar():
     except Exception as e:
         ui.choose('COPIA NO COMPLETADA',[str(e)[:40],'Revisar SD y espacio','Volver'])
     return True
+
+def inspect(ui,restore=False):
+    root='/sd/m5_backups'
+    names=sorted(n for n in os.listdir(root) if n.startswith('backup_') and n[7:].isdigit())
+    k=ui.choose('Elegir copia',names+['Volver'])
+    if k is None or k>=len(names): return
+    base=root+'/'+names[k]
+    with open(base+'/manifest.json') as f: m=json.load(f)
+    if m.get('schema')!=1 or m.get('device')!='core2': raise ValueError('Manifiesto incompatible')
+    entries=m['files']
+    good=[]
+    bad=0
+    for a in entries:
+        try:
+            g,n=a['group'],a['name']
+            if g not in GROUPS or not safe(n): raise ValueError('Nombre invalido')
+            p=base+'/'+g+'/'+n
+            if os.stat(p)[6]!=a['bytes'] or digest(p)!=a['sha256']: raise ValueError('Hash')
+            good.append(a)
+        except Exception: bad+=1
+    if not restore:
+        ui.choose('VERIFICACION',['Correctos: %d'%len(good),'Incorrectos: %d'%bad,'Volver'])
+        return
+    # All recovered files go to inbox; never auto-load code.
+    k=ui.choose('Recuperar a recibidos',[a['group']+'/'+a['name'] for a in good]+['Volver'])
+    if k is None or k>=len(good): return
+    a=good[k]
+    if ui.choose('Copia no firmada',['Recuperar a inbox','Cancelar'])!=0: return
+    inbox=BASE+'/inbox'
+    try: os.mkdir(inbox)
+    except OSError: pass
+    n=a['name']
+    if n in os.listdir(inbox): raise ValueError('Destino ya existe')
+    tmp=inbox+'/.restore'
+    if '.restore' in os.listdir(inbox): raise ValueError('Temporal previo existe')
+    try:
+        with open(base+'/'+a['group']+'/'+n,'rb') as f,open(tmp,'wb') as g:
+            while True:
+                b=f.read(1024)
+                if not b: break
+                g.write(b)
+        if digest(tmp)!=a['sha256'] or os.stat(tmp)[6]!=a['bytes']: raise ValueError('Hash incorrecto')
+        os.rename(tmp,inbox+'/'+n)
+        if hasattr(os,'sync'): os.sync()
+        ui.choose('RECUPERADO',[n,'SHA256 OK','En recibidos','Volver'])
+    finally:
+        try: os.remove(tmp)
+        except OSError: pass
+
+def ejecutar():
+    M5.begin()
+    import wifi_v15 as ui
+    while True:
+        k=ui.choose('COPIA V0.2',['Copiar archivos a SD','Verificar copia','Recuperar archivo','Volver'])
+        if k is None or k==3: return True
+        try:
+            if k==0: backup(ui)
+            else: inspect(ui,k==2)
+        except Exception as e: ui.choose('ERROR',[str(e)[:40],'Volver'])
