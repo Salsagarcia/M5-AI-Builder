@@ -90,6 +90,29 @@ def keyboard(title,secret=True):
             screen('WiFi')
             return None if x<160 else value
 
+# Core2 V1.1 native SD, validated SPI configuration.
+_sd_device=None
+_sd_error=None
+def mount_sd():
+    global _sd_device,_sd_error
+    import os
+    try:
+        os.listdir('/sd')
+        _sd_error=None
+        return True
+    except OSError: pass
+    try:
+        import machine
+        if _sd_device is None:
+            _sd_device=machine.SDCard(slot=2,sck=machine.Pin(18),miso=machine.Pin(38),mosi=machine.Pin(23),cs=machine.Pin(4),freq=1000000)
+        os.mount(_sd_device,'/sd')
+        os.listdir('/sd')
+        _sd_error=None
+        return True
+    except Exception as e:
+        _sd_error=repr(e)
+        return False
+
 def archivos():
     import os
     import wifi_v15 as ui
@@ -183,6 +206,9 @@ def archivos():
     while True:
         k=ui.choose('GESTOR DE ARCHIVOS',['Archivos recibidos','Memoria interna','Tarjeta microSD'])
         if k is None: return
+        if roots[k]=='/sd' and not mount_sd():
+            ui.choose('microSD no disponible',[_sd_error or 'Error montaje','Comprobar tarjeta','Volver'])
+            continue
         browse(roots[k])
 
 def local_names(d):
@@ -348,6 +374,7 @@ def bibliotecas():
 def iniciar():
     M5.begin()
     enable_libraries()
+    mount_sd()
     def texto(msg, x, y, tam=1):
         M5.Lcd.setTextSize(tam)
         M5.Lcd.setTextColor(BLANCO, FONDO)
@@ -362,7 +389,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18e", 250, 17)
+        texto("V0.18f", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -416,7 +443,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18e iniciado")
+    print("M5-AI Builder V0.18f iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
