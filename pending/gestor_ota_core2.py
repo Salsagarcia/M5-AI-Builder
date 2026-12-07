@@ -1,4 +1,4 @@
-# Gestor OTA Core2 V0.2 - verified trial switch
+# Gestor OTA Core2 V0.3 - verified trial switch
 import gc,os
 def slot_info(slot):
     import core_boot as boot
@@ -47,12 +47,66 @@ def switch_slot():
     except Exception as e:
         ui.choose('ERROR CAMBIO OTA',[repr(e)[:43],'Volver'])
 
+def baseline():
+    import core_boot as boot
+    import wifi_v15 as ui
+    import hashlib,binascii,sys
+    paths=[boot.BASE+'/core_baseline.py','/flash/core_baseline.py']
+    for d in sys.path:
+        if isinstance(d,str) and d.startswith('/flash') and '/core_slot' not in d:
+            p=d.rstrip('/')+'/core_baseline.py'
+            if p not in paths: paths.append(p)
+    found=[]
+    for p in paths:
+        try:
+            if os.stat(p)[0]&0x4000==0: found.append(p)
+        except OSError: pass
+    if not found:
+        ui.choose('BASELINE',['Fuente .py no localizada','Puede ser modulo compilado','Volver']); return
+    if len(found)>1:
+        ui.choose('BASELINE',['Varias fuentes encontradas','No se puede identificar activa','Volver']); return
+    p=found[0]
+    def digest(path):
+        h=hashlib.sha256()
+        n=0
+        with open(path,'rb') as f:
+            while True:
+                b=f.read(512)
+                if not b: break
+                h.update(b); n+=len(b)
+        return n,binascii.hexlify(h.digest()).decode()
+    try:
+        n,h=digest(p)
+        ui.choose('BASELINE',['Fuente localizada',p[:43],str(n)+' bytes','SHA256: '+h[:16],h[16:32],h[32:48],h[48:],'Sin referencia firmada','Volver'])
+        if ui.choose('Exportar fuente baseline?',['Cancelar','Exportar a inbox'])!=1: return
+        root=boot.BASE+'/inbox'
+        dst=root+'/audit_core_baseline.txt'
+        tmp=root+'/.baseline_audit.new'
+        if 'audit_core_baseline.txt' in os.listdir(root) or '.baseline_audit.new' in os.listdir(root):
+            raise ValueError('Destino ya existe')
+        if n>131072: raise ValueError('Fuente demasiado grande')
+        try:
+            with open(p,'rb') as f,open(tmp,'wb') as g:
+                while True:
+                    b=f.read(512)
+                    if not b: break
+                    g.write(b)
+            if digest(tmp)!=(n,h): raise ValueError('Copia incorrecta')
+            os.rename(tmp,dst)
+            if hasattr(os,'sync'): os.sync()
+        finally:
+            try: os.remove(tmp)
+            except OSError: pass
+        ui.choose('BASELINE EXPORTADO',['audit_core_baseline.txt','Copia SHA256 OK','Volver'])
+    except Exception as e:
+        ui.choose('ERROR BASELINE',[repr(e)[:43],'Volver'])
+
 def ejecutar():
     import core_boot as boot
     import wifi_v15 as ui
     while True:
-        k=ui.choose('GESTOR OTA V0.2',['Estado del Builder','Informacion Slot 1','Informacion Slot 2','Verificar ambos slots','Estado recuperacion','Cambiar slot provisional','Volver'])
-        if k is None or k==6: return True
+        k=ui.choose('GESTOR OTA V0.3',['Estado del Builder','Informacion Slot 1','Informacion Slot 2','Verificar ambos slots','Estado recuperacion','Cambiar slot provisional','Auditar Slot 0','Volver'])
+        if k is None or k==7: return True
         if k==0:
             a=boot.active()
             ui.choose('BUILDER ACTIVO',['Confirmado: '+str(a),'Prueba: '+str(boot.trial()),'Revision maxima: '+str(boot.get('highest')),'Pendiente: '+str(boot.pending()),'Volver'])
@@ -61,6 +115,8 @@ def ejecutar():
         elif k==3:
             rows=slot_info(1)+slot_info(2)
             ui.choose('VERIFICACION OTA',rows+['Volver'])
+        elif k==6:
+            baseline()
         elif k==5:
             switch_slot()
         elif k==4:
