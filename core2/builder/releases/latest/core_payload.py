@@ -265,7 +265,11 @@ def apps_locales():
                         if not b: break
                         if g.write(b)!=len(b): raise OSError('Escritura')
                 if digest(src)!=digest(tmp): raise ValueError('Hash incorrecto')
+                expected=digest(tmp)
                 os.rename(tmp,dst)
+                if hasattr(os,'sync'): os.sync()
+                if digest(dst)!=expected: raise ValueError('Hash final incorrecto')
+                with open(dst+'.sha256','wb') as f: f.write(expected)
                 if hasattr(os,'sync'): os.sync()
             finally:
                 try: os.remove(tmp)
@@ -289,7 +293,18 @@ def gestionar_app(nombre,local):
                 if local:
                     if ui.choose('Codigo con acceso al equipo',['Cancelar','Ejecutar si confias'])!=1: continue
                     gc.collect()
-                    with open(dst,'r') as f: data=f.read()
+                    try:
+                        with open(dst+'.sha256','rb') as f: expected=f.read(33)
+                    except OSError:
+                        ui.choose('Sin referencia de integridad',['Reinstalar desde recibidos','Volver'])
+                        continue
+                    with open(dst,'rb') as f: raw=f.read(32769)
+                    import hashlib
+                    if not raw or len(raw)>32768 or hashlib.sha256(raw).digest()!=expected:
+                        ui.choose('Integridad incorrecta',['Reinstalar aplicacion','Volver'])
+                        continue
+                    data=raw.decode()
+                    del raw
                     program=compile(data,dst,'exec'); del data
                     exec(program,{'__name__':'__main__','__file__':dst}); del program
                     msg='Ejecucion finalizada'
@@ -323,6 +338,8 @@ def gestionar_app(nombre,local):
             elif j==5 and ui.choose('Confirmar desinstalacion',['Cancelar','Borrar'])==1:
                 if local:
                     os.remove(dst)
+                    try: os.remove(dst+'.sha256')
+                    except OSError: pass
                     if hasattr(os,'sync'): os.sync()
                     ok,msg=True,'Desinstalada'
                 else: ok,msg=manager.desinstalar(nombre)
@@ -389,7 +406,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18f", 250, 17)
+        texto("V0.18g", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -443,7 +460,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18f iniciado")
+    print("M5-AI Builder V0.18g iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
