@@ -438,6 +438,23 @@ def iniciar():
         M5.Lcd.setTextSize(tam)
         M5.Lcd.setTextColor(BLANCO, FONDO)
         M5.Lcd.drawString(str(msg), x, y)
+    def bateria():
+        level=None
+        try:
+            v=int(M5.Power.getBatteryLevel())
+            if 0<=v<=100: level=v
+        except Exception: pass
+        M5.Lcd.fillRect(12,33,145,17,FONDO)
+        color=0x9ca3af if level is None else (0xe34b4b if level<=15 else (0xe9a23b if level<=30 else 0x35c875))
+        M5.Lcd.fillRect(12,35,28,13,color)
+        M5.Lcd.fillRect(14,37,24,9,FONDO)
+        M5.Lcd.fillRect(40,39,3,5,color)
+        if level is not None and level>0:
+            M5.Lcd.fillRect(14,37,max(1,24*level//100),9,color)
+        texto('--%' if level is None else str(level)+'%',49,35)
+        try:
+            if M5.Power.isCharging(): texto('Cargando',84,35)
+        except Exception: pass
     pagina = 0
     def dibujar():
         nonlocal pagina
@@ -448,11 +465,12 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18j", 250, 17)
+        texto("V0.18k", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
         M5.Lcd.drawString(w,190,35)
+        bateria()
         texto("APLICACIONES", 15, 52)
         texto(str(pagina + 1) + "/" + str(total_paginas), 275, 52)
         for i, (nombre,local) in enumerate(apps[pagina*3:pagina*3+3]):
@@ -502,7 +520,8 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18j iniciado")
+    battery_poll=time.ticks_ms()
+    print("M5-AI Builder V0.18k iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -512,6 +531,9 @@ def iniciar():
                 if connected!=wifi_last:
                     wifi_last=connected; zonas=dibujar()
             except Exception: pass
+        if time.ticks_diff(time.ticks_ms(),battery_poll)>=10000:
+            battery_poll=time.ticks_ms()
+            bateria()
         if M5.BtnA.wasPressed():
             paginas = max(1, (len(all_apps()) + 2) // 3)
             pagina = (pagina - 1) % paginas
