@@ -4,7 +4,7 @@ PATH='/flash/m5_ai_builder/wifi_v15.json'
 BG=0x172333
 
 def load():
-    for p in (PATH,PATH+'.bak'):
+    for p in (PATH,PATH+'.bak',PATH+'.new'):
         try:
             with open(p) as f: a=json.load(f)
             if isinstance(a,list) and all(isinstance(x,list) and len(x)==2 and all(isinstance(y,str) for y in x) for x in a): return a[:12]
@@ -13,10 +13,21 @@ def load():
 
 def save(a):
     with open(PATH+'.new','w') as f: json.dump(a[:12],f)
-    try: os.remove(PATH+'.bak')
-    except OSError: pass
-    try: os.rename(PATH,PATH+'.bak')
-    except OSError: pass
+    if hasattr(os,'sync'): os.sync()
+    with open(PATH+'.new') as f:
+        if json.load(f)!=a[:12]: raise ValueError('WiFi verificacion')
+    valid=False
+    try:
+        with open(PATH) as f: old=json.load(f)
+        valid=isinstance(old,list) and all(isinstance(x,list) and len(x)==2 and all(isinstance(y,str) for y in x) for x in old)
+    except Exception: pass
+    if valid:
+        try: os.remove(PATH+'.bak')
+        except OSError: pass
+        os.rename(PATH,PATH+'.bak')
+    else:
+        try: os.remove(PATH)
+        except OSError: pass
     os.rename(PATH+'.new',PATH)
     if hasattr(os,'sync'): os.sync()
 
