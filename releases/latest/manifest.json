@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 26,
+  "revision": 27,
   "applications": [
     {
       "name": "prueba_github",
@@ -102,10 +102,10 @@
     },
     {
       "name": "m5_file_server_core2",
-      "version": "0.2",
+      "version": "0.3",
       "path": "apps/m5_file_server_core2.py",
-      "sha256": "546995020ec49e4d893999a085f12945b28f9f17157d3b03ed3c405aae6babd6",
-      "bytes": 3924
+      "sha256": "3d2cd0f86c9ff51455f43715d016a7b0e5e506e5026c9bc8b7df650473cbc6cf",
+      "bytes": 4150
     }
   ]
 }

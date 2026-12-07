@@ -1,4 +1,4 @@
-# M5 File Server V0.2 - temporary read-only LAN HTTP
+# M5 File Server V0.3 - temporary read-only LAN HTTP
 import M5,os,time,socket,network,binascii
 ROOT='/flash/m5_ai_builder/inbox'
 def safe(n):
@@ -22,7 +22,7 @@ def ejecutar():
     srv=socket.socket()
     try:
         srv.bind(('0.0.0.0',8080)); srv.listen(1); srv.settimeout(0.25)
-        ui.screen('M5 FILE SERVER V0.2')
+        ui.screen('M5 FILE SERVER V0.3')
         ui.text('Safari: http://'+ip+':8080',8,40)
         ui.text('/'+token+'/',8,65)
         ui.text('Unir ambas lineas en Safari',8,90)
@@ -46,11 +46,13 @@ def ejecutar():
             try:
                 c.settimeout(2)
                 req=b''
-                while b'\r\n' not in req and len(req)<1024:
-                    b=c.recv(128)
+                while b'\r\n\r\n' not in req and len(req)<8192:
+                    b=c.recv(512)
                     if not b: break
                     req+=b
+                if b'\r\n\r\n' not in req: raise ValueError('Cabeceras incompletas')
                 parts=req.split(b'\r\n',1)[0].decode().split()
+                ui.text('HTTP recibido',8,163)
                 prefix='/'+token+'/'
                 if len(parts)!=3 or parts[0]!='GET' or not parts[1].startswith(prefix):
                     reply(c,'403 Forbidden',b'Acceso denegado'); continue
@@ -72,7 +74,10 @@ def ejecutar():
                 else: reply(c,'404 Not Found',b'No disponible')
             except Exception as e:
                 ui.text(repr(e)[:43],8,163)
-            finally: c.close()
+            finally:
+                try: c.shutdown(1)
+                except Exception: pass
+                c.close()
     except Exception as e: ui.choose('Error servidor',[repr(e)[:43],'Volver'])
     finally: srv.close()
     ui.choose('Servidor detenido',['Volver'])
