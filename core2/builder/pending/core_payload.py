@@ -93,12 +93,17 @@ def keyboard(title,secret=True):
 # Core2 V1.1 native SD, validated SPI configuration.
 _sd_device=None
 _sd_error=None
-def mount_sd():
-    global _sd_device,_sd_error
+_sd_manual_off=False
+def mount_sd(manual=False):
+    global _sd_device,_sd_error,_sd_manual_off
+    if _sd_manual_off and not manual:
+        _sd_error='Desmontada manualmente'
+        return False
     import os
     try:
         os.listdir('/sd')
         _sd_error=None
+        _sd_manual_off=False
         return True
     except OSError: pass
     try:
@@ -114,7 +119,7 @@ def mount_sd():
         return False
 
 def sd_menu():
-    global _sd_device,_sd_error
+    global _sd_device,_sd_error,_sd_manual_off
     import os
     import wifi_v15 as ui
     while True:
@@ -132,13 +137,15 @@ def sd_menu():
                 v=os.statvfs('/sd')
                 ui.choose('Capacidad microSD',['Total: %d MiB'%(v[1]*v[2]//1048576),'Libre: %d MiB'%(v[1]*v[3]//1048576),'Volver'])
             elif k==1:
-                ok=mount_sd()
+                ok=mount_sd(manual=True)
                 ui.choose('Resultado',['Montada' if ok else (_sd_error or 'Error montaje'),'Volver'])
             elif k==2:
                 if not mounted: continue
                 if ui.choose('Desmontar microSD?',['Cancelar','Desmontar'])!=1: continue
                 if hasattr(os,'sync'): os.sync()
                 os.umount('/sd')
+                _sd_manual_off=True
+                _sd_error='Desmontada manualmente'
                 # Keep native device alive: SPI is shared with display.
                 ui.choose('microSD desmontada',['Apagar antes de extraer','Volver'])
         except Exception as e:
@@ -437,7 +444,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18h", 250, 17)
+        texto("V0.18i", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -491,7 +498,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18h iniciado")
+    print("M5-AI Builder V0.18i iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
