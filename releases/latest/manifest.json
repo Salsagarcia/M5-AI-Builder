@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 24,
+  "revision": 25,
   "applications": [
     {
       "name": "prueba_github",
@@ -99,6 +99,13 @@
       "path": "apps/auditoria_ota_core2.py",
       "sha256": "9126bb30fe428271e2c2c5ae2aeda1d27ea993defa77756bd1bae09f0d7dd8dd",
       "bytes": 1098
+    },
+    {
+      "name": "m5_file_server_core2",
+      "version": "0.1",
+      "path": "apps/m5_file_server_core2.py",
+      "sha256": "a0145e8c7419afdf700df03450d178f77ef101818dc6256c4551c3bb77116035",
+      "bytes": 3513
     }
   ]
 }
