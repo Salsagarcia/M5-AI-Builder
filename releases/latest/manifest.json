@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 27,
+  "revision": 28,
   "applications": [
     {
       "name": "prueba_github",
@@ -106,6 +106,13 @@
       "path": "apps/m5_file_server_core2.py",
       "sha256": "3d2cd0f86c9ff51455f43715d016a7b0e5e506e5026c9bc8b7df650473cbc6cf",
       "bytes": 4150
+    },
+    {
+      "name": "gestor_ota_core2",
+      "version": "0.1",
+      "path": "apps/gestor_ota_core2.py",
+      "sha256": "42c67d89f7341d1cf11f5955fab3b0d661d20a809ed828a704ae8cdd124c4e88",
+      "bytes": 1558
     }
   ]
 }
