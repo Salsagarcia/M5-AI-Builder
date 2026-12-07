@@ -1,4 +1,4 @@
-# Gestor OTA Core2 V0.4 - verified trial switch
+# Gestor OTA Core2 V0.5 - verified trial switch
 import gc,os
 def slot_info(slot):
     import core_boot as boot
@@ -158,12 +158,44 @@ def dependencies():
     except Exception as e:
         ui.choose('ERROR INVENTARIO',[repr(e)[:43],'Volver'])
 
+def preflight():
+    import core_boot as boot
+    import wifi_v15 as ui
+    import hashlib,binascii
+    refs=[["core_baseline",7522,"d25a198032e7a0af48384404bad00029d2a74ad0449ff151710e82b2ec883a4c"],["manager",2534,"d7b9483c2e4729c4be8ca1cf36a5dc84afe4d6200b73e97fb7e69f3fe19283b1"],["progreso_v13a",916,"28164298a2c54b4b8b9b6f2c8a10010b41d337e0b3d89eb267f51e8fc55dddf4"],["wifi_v15",5166,"000935b250c9112c0fab2e9c3ef8c669a3c5a7f071865dc16e06d9bc7d59fbca"],["core_ota",2967,"e677a2dd3cc20fa6779ae7ef49e4acdf293c5b3a7efc65f515276e0383425e77"],["core_boot",1305,"9d240d8c01d4511e05acc436186f4bf9ba36c50182cd0e58d1b446e78aab44a3"],["catalogo_v09b",8607,"9cad613a5d13240ebf457d8cfad85e3563e53fb50ab86772b1a87597e8d12d08"],["catalogo",3568,"ddd6077046e3b97494c0c3bc14f91cade8db69a75e824604394274dcb9c34165"],["ecdsa_verify",2460,"93c416dba8139970528f03e2dd4c0a43a274181af1411d3be891f9f5e8fd75ee"]]
+    rows=[]
+    ok=0
+    for name,size,expected in refs:
+        p=boot.BASE+'/'+name+'.py'
+        try:
+            gc.collect()
+            if os.stat(p)[6]!=size: raise ValueError('Tamano distinto')
+            with open(p,'rb') as f: data=f.read(size+1)
+            h=hashlib.sha256()
+            h.update(data)
+            if len(data)!=size or binascii.hexlify(h.digest()).decode()!=expected:
+                raise ValueError('SHA distinto')
+            compile(data.decode('utf-8'),p,'exec')
+            ok+=1
+            rows.append(name+': OK')
+        except Exception as e:
+            rows.append(name+': '+str(e)[:22])
+        finally:
+            data=None
+            gc.collect()
+    slots=[]
+    for slot in (1,2):
+        result=slot_info(slot)
+        slots.append(result[0])
+    stable=boot.active() in (1,2) and boot.trial()==0 and boot.get('attempt')==0 and not boot.pending()
+    ui.choose('PRECHECK SLOT 0',[str(ok)+'/9 SHA y sintaxis OK']+rows+slots+['NVS estable' if stable else 'NVS NO estable','Sin ejecutar baseline','Volver'])
+
 def ejecutar():
     import core_boot as boot
     import wifi_v15 as ui
     while True:
-        k=ui.choose('GESTOR OTA V0.4',['Estado del Builder','Informacion Slot 1','Informacion Slot 2','Verificar ambos slots','Estado recuperacion','Cambiar slot provisional','Auditar Slot 0','Dependencias Slot 0','Volver'])
-        if k is None or k==8: return True
+        k=ui.choose('GESTOR OTA V0.5',['Estado del Builder','Informacion Slot 1','Informacion Slot 2','Verificar ambos slots','Estado recuperacion','Cambiar slot provisional','Auditar Slot 0','Dependencias Slot 0','Precheck Slot 0','Volver'])
+        if k is None or k==9: return True
         if k==0:
             a=boot.active()
             ui.choose('BUILDER ACTIVO',['Confirmado: '+str(a),'Prueba: '+str(boot.trial()),'Revision maxima: '+str(boot.get('highest')),'Pendiente: '+str(boot.pending()),'Volver'])
@@ -172,6 +204,8 @@ def ejecutar():
         elif k==3:
             rows=slot_info(1)+slot_info(2)
             ui.choose('VERIFICACION OTA',rows+['Volver'])
+        elif k==8:
+            preflight()
         elif k==7:
             dependencies()
         elif k==6:
