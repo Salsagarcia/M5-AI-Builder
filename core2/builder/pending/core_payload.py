@@ -113,6 +113,37 @@ def mount_sd():
         _sd_error=repr(e)
         return False
 
+def sd_menu():
+    global _sd_device,_sd_error
+    import os
+    import wifi_v15 as ui
+    while True:
+        try:
+            os.listdir('/sd')
+            mounted=True
+        except OSError: mounted=False
+        k=ui.choose('microSD: '+('Montada' if mounted else 'No montada'),['Informacion','Montar tarjeta','Desmontar tarjeta','Volver'])
+        if k is None or k==3: return
+        try:
+            if k==0:
+                if not mounted:
+                    ui.choose('microSD no montada',[_sd_error or 'Montar primero','Volver'])
+                    continue
+                v=os.statvfs('/sd')
+                ui.choose('Capacidad microSD',['Total: %d MiB'%(v[1]*v[2]//1048576),'Libre: %d MiB'%(v[1]*v[3]//1048576),'Volver'])
+            elif k==1:
+                ok=mount_sd()
+                ui.choose('Resultado',['Montada' if ok else (_sd_error or 'Error montaje'),'Volver'])
+            elif k==2:
+                if not mounted: continue
+                if ui.choose('Desmontar microSD?',['Cancelar','Desmontar'])!=1: continue
+                if hasattr(os,'sync'): os.sync()
+                os.umount('/sd')
+                # Keep native device alive: SPI is shared with display.
+                ui.choose('microSD desmontada',['Apagar antes de extraer','Volver'])
+        except Exception as e:
+            ui.choose('Error microSD',[repr(e)[:60],'Volver'])
+
 def archivos():
     import os
     import wifi_v15 as ui
@@ -406,7 +437,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18g", 250, 17)
+        texto("V0.18h", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -460,7 +491,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18g iniciado")
+    print("M5-AI Builder V0.18h iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -489,13 +520,14 @@ def iniciar():
                     wifi_v15.flash_button('AJUSTES',12,207,143,28)
                     try:
                         import wifi_v15
-                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Instalar desde recibidos","Bibliotecas"])
+                        k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Instalar desde recibidos","Bibliotecas","Gestion microSD"])
                         if k==0: wifi_v15.menu()
                         elif k==2: wifi_v15.ble_keyboard_test()
                         elif k==3: wifi_v15.ble_psk_test()
                         elif k==4: archivos()
                         elif k==5: apps_locales()
                         elif k==6: bibliotecas()
+                        elif k==7: sd_menu()
                         elif k==1:
                             import core_ota
                             core_ota.menu()
