@@ -1,4 +1,4 @@
-# M5 File Server V0.1 - temporary read-only LAN HTTP
+# M5 File Server V0.2 - temporary read-only LAN HTTP
 import M5,os,time,socket,network,binascii
 ROOT='/flash/m5_ai_builder/inbox'
 def safe(n):
@@ -16,24 +16,33 @@ def ejecutar():
     w=network.WLAN(network.STA_IF)
     if not w.isconnected():
         ui.choose('Sin WiFi',['Conectar primero','Volver']); return True
-    if ui.choose('HTTP local sin cifrar',['Cancelar','Iniciar 3 minutos'])!=1: return True
+    if ui.choose('HTTP local sin cifrar',['Cancelar','Iniciar 10 minutos'])!=1: return True
     token=binascii.hexlify(os.urandom(8)).decode()
     ip=w.ifconfig()[0]
     srv=socket.socket()
     try:
-        srv.bind((ip,8080)); srv.listen(1); srv.settimeout(0.25)
-        ui.screen('M5 FILE SERVER V0.1')
+        srv.bind(('0.0.0.0',8080)); srv.listen(1); srv.settimeout(0.25)
+        ui.screen('M5 FILE SERVER V0.2')
         ui.text('Safari: http://'+ip+':8080',8,40)
         ui.text('/'+token+'/',8,65)
         ui.text('Unir ambas lineas en Safari',8,90)
-        ui.text('Caduca en 3 minutos',8,120)
+        ui.text('Caduca en 10 minutos',8,120)
         ui.button('DETENER',8,190,304,40)
         start=time.ticks_ms()
-        while time.ticks_diff(time.ticks_ms(),start)<180000:
+        count=0
+        ui.text('Conexiones: 0',8,145)
+        while M5.Touch.getCount():
+            M5.update(); time.sleep_ms(30)
+        while time.ticks_diff(time.ticks_ms(),start)<600000:
             M5.update()
-            if M5.Touch.getCount(): break
+            if M5.Touch.getCount():
+                pt=M5.Touch.getTouchPointRaw(0)
+                if 8<=pt[0]<312 and 190<=pt[1]<230: break
             try: c,addr=srv.accept()
             except OSError: continue
+            count+=1
+            M5.Lcd.fillRect(8,145,304,35,0x172333)
+            ui.text('Conexiones: '+str(count),8,145)
             try:
                 c.settimeout(2)
                 req=b''
@@ -56,12 +65,13 @@ def ejecutar():
                     p=ROOT+'/'+n
                     send(c,('HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename="'+n+'"\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: '+str(os.stat(p)[6])+'\r\n\r\n').encode())
                     with open(p,'rb') as f:
-                        while time.ticks_diff(time.ticks_ms(),start)<180000:
+                        while time.ticks_diff(time.ticks_ms(),start)<600000:
                             b=f.read(1024)
                             if not b: break
                             send(c,b)
                 else: reply(c,'404 Not Found',b'No disponible')
-            except Exception: pass
+            except Exception as e:
+                ui.text(repr(e)[:43],8,163)
             finally: c.close()
     except Exception as e: ui.choose('Error servidor',[repr(e)[:43],'Volver'])
     finally: srv.close()
