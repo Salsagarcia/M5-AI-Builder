@@ -383,8 +383,12 @@ def gestionar_app(nombre,local):
                 else: ok,msg=manager.desinstalar(nombre)
                 ui.choose('Resultado',[msg,'Volver'])
                 if ok: return
-        except Exception as e:
-            print('App:',repr(e)); ui.choose('Error aplicacion',[str(e)[:70],'Volver'])
+        except (Exception,SystemExit,KeyboardInterrupt) as e:
+            import sys
+            try: sys.print_exception(e)
+            except Exception: print('App:',repr(e))
+            gc.collect()
+            ui.choose('Error aplicacion',[repr(e)[:70],'Volver'])
         finally: gc.collect()
 
 LIB_ROOT=BASE+'/libraries'
@@ -444,7 +448,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18i", 250, 17)
+        texto("V0.18j", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -498,7 +502,7 @@ def iniciar():
     anterior = False
     wifi_last=None
     wifi_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18i iniciado")
+    print("M5-AI Builder V0.18j iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -524,8 +528,8 @@ def iniciar():
             x, y = punto[0], punto[1]
             if 207 <= y <= 235:
                 if 12 <= x <= 155:
-                    wifi_v15.flash_button('AJUSTES',12,207,143,28)
                     try:
+                        flash_button('AJUSTES',12,207,143,28)
                         import wifi_v15
                         k=wifi_v15.choose("AJUSTES",["WiFi","Actualizar Builder","Prueba teclado BLE","BLE propio experimental","Gestor de archivos","Instalar desde recibidos","Bibliotecas","Gestion microSD"])
                         if k==0: wifi_v15.menu()
@@ -545,7 +549,7 @@ def iniciar():
                         esperar_toque()
                     zonas = dibujar()
                 elif 165 <= x <= 308:
-                    wifi_v15.flash_button('CATALOGO',165,207,143,28)
+                    flash_button('CATALOGO',165,207,143,28)
                     print("Abriendo catalogo...")
                     while M5.Touch.getCount() > 0:
                         M5.update()
@@ -571,8 +575,14 @@ def iniciar():
                         while M5.Touch.getCount() > 0:
                             M5.update()
                             time.sleep_ms(40)
-                        wifi_v15.flash_button(('[L] ' if local else '[C] ')+nombre[:26],12,y1,296,37)
-                        gestionar_app(nombre,local)
+                        flash_button(('[L] ' if local else '[C] ')+nombre[:26],12,y1,296,37)
+                        try:
+                            gestionar_app(nombre,local)
+                        except (Exception,SystemExit,KeyboardInterrupt) as e:
+                            import gc
+                            gc.collect()
+                            print('App retorno:',repr(e))
+                            choose('Error al volver',[repr(e)[:43],'Volver'])
                         zonas = dibujar()
                         break
         anterior = pulsado
