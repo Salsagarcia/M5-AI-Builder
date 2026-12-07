@@ -1,4 +1,4 @@
-# Gestor OTA Core2 V0.5 - verified trial switch
+# Gestor OTA Core2 V0.6 - verified trial switch
 import gc,os
 def slot_info(slot):
     import core_boot as boot
@@ -158,7 +158,7 @@ def dependencies():
     except Exception as e:
         ui.choose('ERROR INVENTARIO',[repr(e)[:43],'Volver'])
 
-def preflight():
+def preflight(show=True):
     import core_boot as boot
     import wifi_v15 as ui
     import hashlib,binascii
@@ -188,14 +188,41 @@ def preflight():
         result=slot_info(slot)
         slots.append(result[0])
     stable=boot.active() in (1,2) and boot.trial()==0 and boot.get('attempt')==0 and not boot.pending()
-    ui.choose('PRECHECK SLOT 0',[str(ok)+'/9 SHA y sintaxis OK']+rows+slots+['NVS estable' if stable else 'NVS NO estable','Sin ejecutar baseline','Volver'])
+    if show: ui.choose('PRECHECK SLOT 0',[str(ok)+'/9 SHA y sintaxis OK']+rows+slots+['NVS estable' if stable else 'NVS NO estable','Sin ejecutar baseline','Volver'])
+
+    return ok==9 and stable and slots==['Slot 1: integro','Slot 2: integro']
+
+def test_baseline():
+    import core_boot as boot
+    import wifi_v15 as ui
+    import sys,machine
+    if not preflight(False):
+        ui.choose('PRUEBA BLOQUEADA',['Precheck no satisfactorio','Volver']); return
+    if ui.choose('Prueba temporal V0.15a',['Cancelar','Probar sin cambiar slot'])!=1: return
+    if ui.choose('Solo navegar. NO actualizar',['Cancelar','Confirmar prueba'])!=1: return
+    if not preflight(False): return
+    try:
+        # Keep the confirmed boot state. Remove slot search paths and cached
+        # application modules before importing the resident baseline.
+        sys.path[:]=[boot.BASE]+[p for p in sys.path if p!=boot.BASE and 'core_slot' not in p]
+        for name in ('core_baseline','manager','progreso_v13a','wifi_v15','core_ota','catalogo_v09b','catalogo','ecdsa_verify','core_payload'):
+            sys.modules.pop(name,None)
+        gc.collect()
+        import core_baseline
+        if getattr(core_baseline,'__file__','')!=boot.BASE+'/core_baseline.py':
+            raise ValueError('Ruta baseline inesperada')
+        core_baseline.iniciar()
+    except BaseException as e:
+        sys.print_exception(e)
+    finally:
+        machine.reset()
 
 def ejecutar():
     import core_boot as boot
     import wifi_v15 as ui
     while True:
-        k=ui.choose('GESTOR OTA V0.5',['Estado del Builder','Informacion Slot 1','Informacion Slot 2','Verificar ambos slots','Estado recuperacion','Cambiar slot provisional','Auditar Slot 0','Dependencias Slot 0','Precheck Slot 0','Volver'])
-        if k is None or k==9: return True
+        k=ui.choose('GESTOR OTA V0.6',['Estado del Builder','Informacion Slot 1','Informacion Slot 2','Verificar ambos slots','Estado recuperacion','Cambiar slot provisional','Auditar Slot 0','Dependencias Slot 0','Precheck Slot 0','Prueba temporal Slot 0','Volver'])
+        if k is None or k==10: return True
         if k==0:
             a=boot.active()
             ui.choose('BUILDER ACTIVO',['Confirmado: '+str(a),'Prueba: '+str(boot.trial()),'Revision maxima: '+str(boot.get('highest')),'Pendiente: '+str(boot.pending()),'Volver'])
@@ -204,6 +231,8 @@ def ejecutar():
         elif k==3:
             rows=slot_info(1)+slot_info(2)
             ui.choose('VERIFICACION OTA',rows+['Volver'])
+        elif k==9:
+            test_baseline()
         elif k==8:
             preflight()
         elif k==7:
