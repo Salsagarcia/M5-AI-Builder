@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 34,
+  "revision": 35,
   "applications": [
     {
       "name": "prueba_github",
@@ -120,6 +120,13 @@
       "path": "apps/m5_life_core2.py",
       "sha256": "4c87f3235277eb4256edda528f79f9f70fcfd15f79940cf91ebafcdc6efd9abd",
       "bytes": 4196
+    },
+    {
+      "name": "m5_weather_core2",
+      "version": "0.1",
+      "path": "apps/m5_weather_core2.py",
+      "sha256": "59d1a6a683474e311153a8b7887fb89d04c94072773935fdbeb4870fe7cfd502",
+      "bytes": 9918
     }
   ]
 }
