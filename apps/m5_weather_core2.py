@@ -1,4 +1,4 @@
-# M5 Weather V0.1 - Open-Meteo personal use
+# M5 Weather V0.2 - Open-Meteo personal use
 import M5,time,gc,json,esp32
 BG=0x0c1828
 CARD=0x192c40
@@ -24,7 +24,7 @@ def request(url):
         gc.collect()
 def forecast(city):
     url='https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f'%(city[2],city[3])
-    url+='&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability&forecast_hours=25&timezone=auto'
+    url+='&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m&forecast_hours=25&timezone=auto'
     d=request(url)
     c=d['current']; h=d['hourly']
     for k in ('temperature_2m','relative_humidity_2m','apparent_temperature','weather_code','wind_speed_10m','wind_direction_10m'):
@@ -80,14 +80,69 @@ def ejecutar():
         txt('WiFi' if connected else 'OFF',245,8,1,GREEN if connected else GOLD)
         try: txt(str(M5.Power.getBatteryLevel())+'%',278,8,1,MUTED)
         except Exception: txt('--%',278,8,1,MUTED)
+    # Rounded stroke digits, rendered at native resolution, no bitmap enlargement.
+    def digits(s,x,y,h,color,bg=BG):
+        paths={'0':((1,1,1,7),(1,7,5,7),(5,7,5,1),(5,1,1,1)),
+        '1':((2,2,4,0),(4,0,4,8)),
+        '2':((1,1,5,1),(5,1,5,4),(5,4,1,7),(1,7,5,7)),
+        '3':((1,1,5,1),(5,1,5,7),(1,4,5,4),(1,7,5,7)),
+        '4':((1,1,1,4),(1,4,5,4),(5,0,5,8)),
+        '5':((5,1,1,1),(1,1,1,4),(1,4,5,4),(5,4,5,7),(5,7,1,7)),
+        '6':((5,1,1,1),(1,1,1,7),(1,7,5,7),(5,7,5,4),(5,4,1,4)),
+        '7':((1,1,5,1),(5,1,2,8)),
+        '8':((1,1,5,1),(5,1,5,7),(5,7,1,7),(1,7,1,1),(1,4,5,4)),
+        '9':((5,7,5,1),(5,1,1,1),(1,1,1,4),(1,4,5,4),(5,7,1,7)),
+        '-':((1,4,5,4),)}
+        scale=h/9
+        radius=max(1,int(h/15))
+        for ch in s:
+            if ch not in paths:
+                txt(ch,x,y+h//2,1,color,bg); x+=8; continue
+            for ax,ay,bx,by in paths[ch]:
+                x1=x+int(ax*scale); y1=y+int(ay*scale)
+                x2=x+int(bx*scale); y2=y+int(by*scale)
+                n=max(abs(x2-x1),abs(y2-y1),1)
+                for j in range(n+1):
+                    lcd.fillCircle(x1+(x2-x1)*j//n,y1+(y2-y1)*j//n,radius,color)
+            x+=int(7*scale)
+        return x
     def icon(code,day):
+        import math
         if code in (0,1,2):
-            lcd.fillCircle(248,67,18,GOLD if day else MUTED)
+            if day:
+                for k in range(8):
+                    a=k*math.pi/4
+                    x1=250+int(21*math.cos(a)); y1=72+int(21*math.sin(a))
+                    x2=250+int(28*math.cos(a)); y2=72+int(28*math.sin(a))
+                    lcd.drawLine(x1,y1,x2,y2,GOLD)
+                    lcd.fillCircle(x2,y2,2,GOLD)
+                lcd.fillCircle(250,72,17,0xf5a623)
+                lcd.fillCircle(248,70,13,0xffd66b)
+            else:
+                lcd.fillCircle(250,72,18,0xc3d9ff)
+                lcd.fillCircle(258,65,16,BG)
         if code!=0:
-            for x,y,r in ((223,85,13),(241,78,17),(260,85,13)): lcd.fillCircle(x,y,r,0xd9e7f4)
-            rect(223,85,37,12,0xd9e7f4)
-            if code>=51:
-                for x in (225,239,253): lcd.drawLine(x,100,x-3,106,CYAN)
+            shade=0x6389ae if code<51 else 0x42658a
+            for x,y,r in ((222,85,13),(240,77,18),(260,85,13)):
+                lcd.fillCircle(x,y+3,r,shade)
+            rect(222,85,38,14,shade)
+            for x,y,r in ((222,83,12),(240,76,16),(260,83,12)):
+                lcd.fillCircle(x,y,r,0xc0ddf3 if code<51 else 0x91b3d2)
+            rect(222,83,38,10,0xc0ddf3 if code<51 else 0x91b3d2)
+            if code in (45,48):
+                for y in (99,104): rect(218,y,48,2,MUTED)
+            elif code in (71,73,75,77,85,86):
+                for x in (224,240,256):
+                    lcd.drawLine(x-3,102,x+3,102,CYAN)
+                    lcd.drawLine(x,99,x,105,CYAN)
+            elif code>=51:
+                for x in (224,240,256):
+                    lcd.drawLine(x,98,x-4,106,CYAN)
+                    lcd.fillCircle(x-4,106,2,CYAN)
+                if code>=95:
+                    lcd.drawLine(245,91,238,101,GOLD)
+                    lcd.drawLine(238,101,246,101,GOLD)
+                    lcd.drawLine(246,101,239,109,GOLD)
     def value(v,suffix=''):
         return '--' if v is None else str(int(round(v)))+suffix
     def draw():
@@ -101,18 +156,20 @@ def ejecutar():
             txt(error[:45],12,110,1,GOLD)
         elif page==0:
             c,h,idx=data
-            txt(value(c['temperature_2m'])+' C',10,54,4)
+            end=digits(value(c['temperature_2m']),12,53,49,GOLD)
+            lcd.drawCircle(end+4,58,3,GOLD)
+            txt('C',end+10,55,2,GOLD)
             txt('Sensacion: '+value(c['apparent_temperature'],' C'),12,107,1,MUTED)
             icon(c['weather_code'],c.get('is_day',1))
             txt(condition(c['weather_code']),204,111,1,MUTED)
             direction=c['wind_direction_10m']
             cardinal=('N','NE','E','SE','S','SO','O','NO')[int((direction+22.5)//45)%8]
-            for i,(label,v,sub) in enumerate((('HUMEDAD',value(c['relative_humidity_2m'],'%'),''),('VIENTO',value(c['wind_speed_10m']),'km/h '+cardinal),('LLUVIA 1h',value(h['precipitation_probability'][idx],'%'),h['time'][idx][-5:]))):
+            for i,(label,v,sub) in enumerate((('HUMEDAD',value(c['relative_humidity_2m'],'%'),''),('VIENTO',value(c['wind_speed_10m']),'km/h '+cardinal+' R'+value(c.get('wind_gusts_10m'))),('LLUVIA 1h',value(h['precipitation_probability'][idx],'%'),h['time'][idx][-5:]))):
                 x=8+i*104; rect(x,125,96,66,CARD)
                 txt(label,x+7,134,1,MUTED,CARD)
-                txt(v,x+7,150,2,CYAN if i!=1 else WHITE,CARD)
+                digits(v,x+7,150,24,CYAN if i!=1 else WHITE,CARD)
                 txt(sub,x+7,177,1,MUTED,CARD)
-        else:
+        elif page==1:
             c,h,idx=data
             txt('PROXIMAS 24h',10,48,1,MUTED)
             ids=list(range(idx,min(idx+24,len(h['time'])),4))
@@ -134,11 +191,38 @@ def ejecutar():
                     bh=int(p*0.42); rect(x-9,184-bh,18,max(1,bh),CYAN)
                     txt(value(p,'%'),x-10,170-bh,1,CYAN)
                 txt(h['time'][i][-5:],x-15,190,1,MUTED)
+        else:
+            c,h,idx=data
+            txt('VIENTO 24h (km/h) - 10 m',10,48,1,MUTED)
+            txt('Medio',12,62,1,CYAN)
+            txt('Rafagas',105,62,1,GOLD)
+            ids=list(range(idx,min(idx+24,len(h['time']))))
+            series=[h.get('wind_speed_10m',[]),h.get('wind_gusts_10m',[])]
+            peak=max([v for arr in series for v in arr if v is not None]+[10])
+            top=max(10,int((peak+9)//10)*10)
+            if top<peak: top+=10
+            for k in range(5):
+                y=174-k*22
+                lcd.drawLine(34,y,309,y,CARD)
+                txt(str(int(top*k/4)),3,y-4,1,MUTED)
+            for arr,col in zip(series,(CYAN,GOLD)):
+                prev=None
+                for j,i in enumerate(ids):
+                    v=arr[i] if i<len(arr) else None
+                    if v is None: prev=None; continue
+                    x=35+j*273//max(1,len(ids)-1)
+                    y=174-int(88*v/top)
+                    if prev: lcd.drawLine(prev[0],prev[1],x,y,col)
+                    lcd.fillCircle(x,y,2,col)
+                    prev=(x,y)
+            for j in range(0,len(ids),4):
+                x=35+j*273//max(1,len(ids)-1)
+                txt(h['time'][ids[j]][-5:],min(288,x-12),183,1,MUTED)
         if data is not None:
             stale=bool(error) or time.ticks_diff(time.ticks_ms(),updated)>900000
             txt(('ANTIGUO ' if stale else 'Datos ')+data[0]['time'][-5:]+'  Open-Meteo',8,201,1,GOLD if stale else MUTED)
         else: txt('Open-Meteo',8,201,1,MUTED)
-        for i,label in enumerate(('ACTUALIZAR','VOLVER' if page else 'PREVISION','SALIR')): button(i,label)
+        for i,label in enumerate(('ACTUALIZAR',('PREVISION','VIENTO','VOLVER')[page],'SALIR')): button(i,label)
     def refresh():
         nonlocal data,updated,error,last
         rect(8,195,304,15,BG); txt('Consultando Internet...',8,199,1,MUTED)
@@ -199,10 +283,10 @@ def ejecutar():
             elif 212<=y<236 and 8<=x<312:
                 i=(x-8)//103
                 if i<3 and (x-8)%103<98:
-                    button(i,('ACTUALIZAR','VOLVER' if page else 'PREVISION','SALIR')[i],True)
+                    button(i,('ACTUALIZAR',('PREVISION','VIENTO','VOLVER')[page],'SALIR')[i],True)
                     time.sleep_ms(200)
                     if i==0: refresh()
-                    elif i==1: page=1-page; draw()
+                    elif i==1: page=(page+1)%3; draw()
                     else: return True
         touched=touch
         if time.ticks_diff(time.ticks_ms(),last)>=900000: refresh()
