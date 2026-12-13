@@ -593,7 +593,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.20c", 250, 17)
+        texto("V0.20d", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -646,7 +646,7 @@ def iniciar():
     wifi_last=None
     wifi_poll=time.ticks_ms()
     battery_poll=time.ticks_ms()
-    print("M5-AI Builder V0.20c iniciado")
+    print("M5-AI Builder V0.20d iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -717,7 +717,9 @@ def iniciar():
                     while M5.Touch.getCount()>0:
                         M5.update(); time.sleep_ms(30)
                     try: builder_categories.open_tile(k)
-                    except (Exception,SystemExit,KeyboardInterrupt) as e: choose('Error categoria',[repr(e)[:43]])
+                    except (Exception,SystemExit,KeyboardInterrupt) as e:
+                        msg=repr(e)
+                        choose('Error categoria',[msg[i:i+38] for i in range(0,len(msg),38)])
                     zonas=dibujar()
         anterior = pulsado
         time.sleep_ms(50)
