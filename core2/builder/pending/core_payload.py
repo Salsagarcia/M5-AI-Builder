@@ -482,7 +482,8 @@ def catalogo_organizado():
         active=[a for a in apps if state(a['name'])[1]==0]
         trash=[a for a in apps if state(a['name'])[1] not in (0,-1)]
         groups=[[a for a in active if state(a['name'])[0]==i] for i in range(6)]
-        k=choose('CATALOGO FIRMADO r'+str(catalog['revision']),['Todas (%d)'%len(active)]+[g+' (%d)'%len(groups[i]) for i,g in enumerate(CAT_GROUPS)]+['Papelera (%d)'%len(trash),'Buscar','Refrescar'])
+        import builder_categories
+        k=builder_categories.catalog_grid(catalog['revision'],len(active),[len(g) for g in groups],len(trash))
         if k is None: return
         if k==9:
             try:
