@@ -548,8 +548,8 @@ def installed_group(n,local):
     except Exception: return cat_default(n[:-3] if local else n)
 
 def installed_menu():
-    import wifi_v15
-    wifi_v15.installed_menu()
+    import builder_categories
+    builder_categories.installed_menu()
 
 def iniciar():
     M5.begin()
@@ -586,7 +586,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.19b", 250, 17)
+        texto("V0.20a", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -642,7 +642,7 @@ def iniciar():
     wifi_last=None
     wifi_poll=time.ticks_ms()
     battery_poll=time.ticks_ms()
-    print("M5-AI Builder V0.19b iniciado")
+    print("M5-AI Builder V0.20a iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
