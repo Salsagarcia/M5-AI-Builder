@@ -436,13 +436,8 @@ def cat_default(n):
     return 5
 
 def cat_clock():
-    # Only expire after successful network time synchronization.
-    try:
-        import ntptime
-        ntptime.settime()
-        if 2026<=time.gmtime()[0]<=2099: return int(time.time())
-    except Exception: pass
-    return None
+    import wifi_v15
+    return wifi_v15.cat_clock()
 
 def catalogo_organizado():
     import json,esp32,gc
@@ -543,6 +538,19 @@ def catalogo_organizado():
         except Exception as e:
             choose('Error operacion',[old.pr.error(e)[:43],'Lote pendiente: '+str(old.existe_lote())])
 
+def installed_group(n,local):
+    import esp32,json
+    try:
+        nv=esp32.NVS('cat_ui')
+        b=bytearray(8192); z=nv.get_blob('prefs',b)
+        d=json.loads(bytes(b[:z]).decode())
+        return d.get(('local:'+n) if local else n,[cat_default(n[:-3] if local else n),0])[0]
+    except Exception: return cat_default(n[:-3] if local else n)
+
+def installed_menu():
+    import wifi_v15
+    wifi_v15.installed_menu()
+
 def iniciar():
     M5.begin()
     enable_libraries()
@@ -578,13 +586,13 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.19a", 250, 17)
+        texto("V0.19b", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
         M5.Lcd.drawString(w,190,35)
         bateria()
-        texto("APLICACIONES", 15, 52)
+        texto("CATEGORIAS (tocar)", 15, 52)
         texto(str(pagina + 1) + "/" + str(total_paginas), 275, 52)
         for i, (nombre,local) in enumerate(apps[pagina*3:pagina*3+3]):
             y = 72 + i * 43
@@ -634,7 +642,7 @@ def iniciar():
     wifi_last=None
     wifi_poll=time.ticks_ms()
     battery_poll=time.ticks_ms()
-    print("M5-AI Builder V0.19a iniciado")
+    print("M5-AI Builder V0.19b iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -698,6 +706,8 @@ def iniciar():
                         M5.update()
                         time.sleep_ms(50)
                     zonas = dibujar()
+            elif 12 <= x <= 308 and 50<=y<70:
+                installed_menu(); zonas=dibujar()
             elif 12 <= x <= 308:
                 for y1, y2, nombre,local in zonas:
                     if y1 <= y <= y2:
