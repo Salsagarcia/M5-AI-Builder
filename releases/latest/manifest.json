@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 38,
+  "revision": 39,
   "applications": [
     {
       "name": "prueba_github",
@@ -141,6 +141,13 @@
       "path": "apps/precheck_ota_modular_core2.py",
       "sha256": "d2c77cb1dbc8184bd1fdcd47e8ad374fbb26be207c29bedfc0a904c7185d4713",
       "bytes": 8037
+    },
+    {
+      "name": "migrar_ota_modular_core2",
+      "version": "0.1",
+      "path": "apps/migrar_ota_modular_core2.py",
+      "sha256": "64bbc3bd40654b217e3bdd51b9e9f3f32c69122bedcb26647beb2b86333d2d06",
+      "bytes": 9173
     }
   ]
 }
