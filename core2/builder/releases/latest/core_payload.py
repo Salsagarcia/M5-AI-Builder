@@ -482,7 +482,8 @@ def catalogo_organizado():
         active=[a for a in apps if state(a['name'])[1]==0]
         trash=[a for a in apps if state(a['name'])[1] not in (0,-1)]
         groups=[[a for a in active if state(a['name'])[0]==i] for i in range(6)]
-        k=choose('CATALOGO FIRMADO r'+str(catalog['revision']),['Todas (%d)'%len(active)]+[g+' (%d)'%len(groups[i]) for i,g in enumerate(CAT_GROUPS)]+['Papelera (%d)'%len(trash),'Buscar','Refrescar'])
+        import builder_categories
+        k=builder_categories.catalog_grid(catalog['revision'],len(active),[len(g) for g in groups],len(trash))
         if k is None: return
         if k==9:
             try:
@@ -586,19 +587,15 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.20a", 250, 17)
+        texto("V0.20b", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
         M5.Lcd.drawString(w,190,35)
         bateria()
-        texto("CATEGORIAS (tocar)", 15, 52)
-        texto(str(pagina + 1) + "/" + str(total_paginas), 275, 52)
-        for i, (nombre,local) in enumerate(apps[pagina*3:pagina*3+3]):
-            y = 72 + i * 43
-            M5.Lcd.fillRect(12, y, 296, 37, PANEL)
-            texto(('[L] ' if local else '[C] ')+nombre[:26], 25, y + 12)
-            zonas.append((y, y + 37, nombre,local))
+        texto("APLICACIONES INSTALADAS", 15, 52)
+        import builder_categories
+        builder_categories.draw_home()
         M5.Lcd.fillRect(12, 207, 143, 28, VERDE)
         M5.Lcd.fillRect(165, 207, 143, 28, AZUL)
         texto("AJUSTES", 55, 215)
@@ -642,7 +639,7 @@ def iniciar():
     wifi_last=None
     wifi_poll=time.ticks_ms()
     battery_poll=time.ticks_ms()
-    print("M5-AI Builder V0.20a iniciado")
+    print("M5-AI Builder V0.20b iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -706,23 +703,14 @@ def iniciar():
                         M5.update()
                         time.sleep_ms(50)
                     zonas = dibujar()
-            elif 12 <= x <= 308 and 50<=y<70:
-                installed_menu(); zonas=dibujar()
-            elif 12 <= x <= 308:
-                for y1, y2, nombre,local in zonas:
-                    if y1 <= y <= y2:
-                        while M5.Touch.getCount() > 0:
-                            M5.update()
-                            time.sleep_ms(40)
-                        flash_button(('[L] ' if local else '[C] ')+nombre[:26],12,y1,296,37)
-                        try:
-                            gestionar_app(nombre,local)
-                        except (Exception,SystemExit,KeyboardInterrupt) as e:
-                            import gc
-                            gc.collect()
-                            print('App retorno:',repr(e))
-                            choose('Error al volver',[repr(e)[:43],'Volver'])
-                        zonas = dibujar()
-                        break
+            else:
+                import builder_categories
+                k=builder_categories.hit(x,y)
+                if k is not None:
+                    while M5.Touch.getCount()>0:
+                        M5.update(); time.sleep_ms(30)
+                    try: builder_categories.open_tile(k)
+                    except (Exception,SystemExit,KeyboardInterrupt) as e: choose('Error categoria',[repr(e)[:43]])
+                    zonas=dibujar()
         anterior = pulsado
         time.sleep_ms(50)
