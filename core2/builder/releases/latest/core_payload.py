@@ -357,8 +357,7 @@ def gestionar_app(nombre,local):
             elif j==2:
                 if local: ui.choose('Actualizacion local',['Desinstalar e instalar nueva copia','Volver'])
                 else:
-                    import catalogo_v09b
-                    catalogo_v09b.iniciar()
+                    catalogo_organizado()
             elif j in (3,4):
                 if not local:
                     ui.choose('Origen gestionado por catalogo',['No disponible en esta version','Volver']); continue
@@ -415,12 +414,7 @@ def bibliotecas():
         k=ui.choose('BIBLIOTECAS',entries+['Catalogo / instaladores','Volver'])
         if k is None or k==len(entries)+1: return
         if k==len(entries):
-            try:
-                import catalogo_v09b
-                catalogo_v09b.iniciar()
-            except Exception:
-                import catalogo
-                catalogo.iniciar()
+            catalogo_organizado()
             continue
         n=entries[k]
         try:
@@ -429,6 +423,125 @@ def bibliotecas():
             status=('V0.1 - SHA256 OK' if library_status() else 'SHA256 NO coincide') if n=='m5lib_imu.py' else 'Sin referencia firmada'
             ui.choose('Informacion biblioteca',[n,status,str(os.stat(LIB_ROOT+'/'+n)[6])+' bytes',h[:32],h[32:],'Volver'])
         except Exception as e: ui.choose('Error biblioteca',[str(e)[:60],'Volver'])
+
+
+# Local catalog preferences, independent of signed application metadata.
+CAT_GROUPS=('Ingenieria','Meteorologia','Juegos','Utilidades','Sistema y pruebas','Otros')
+def cat_default(n):
+    if n in ('inclinometro_core2','nivel_ingenieria_core2'): return 0
+    if n=='m5_weather_core2': return 1
+    if n in ('m5_life_core2','m5_rps_battle_core2'): return 2
+    if n in ('reloj_core2','cronometro_core2','contador_core2','m5_file_server_core2'): return 3
+    if n.startswith(('prueba_','diagnostico_','instalar_','auditoria_','gestor_ota','backup_')): return 4
+    return 5
+
+def cat_clock():
+    # Only expire after successful network time synchronization.
+    try:
+        import ntptime
+        ntptime.settime()
+        if 2026<=time.gmtime()[0]<=2099: return int(time.time())
+    except Exception: pass
+    return None
+
+def catalogo_organizado():
+    import json,esp32,gc
+    import catalogo_v09b as old
+    nv=esp32.NVS('cat_ui')
+    def load():
+        try: nv.get_i32('ready')
+        except OSError: return {}
+        b=bytearray(8192)
+        n=nv.get_blob('prefs',b)
+        d=json.loads(bytes(b[:n]).decode())
+        if not isinstance(d,dict): raise ValueError('Preferencias invalidas')
+        for v in d.values():
+            if not isinstance(v,list) or len(v)!=2 or v[0] not in range(6) or type(v[1]) is not int or v[1]<-2: raise ValueError('Preferencias invalidas')
+        return d
+    def save(d):
+        b=json.dumps(d).encode()
+        if len(b)>8192: raise ValueError('Limite preferencias')
+        nv.set_blob('prefs',b); nv.set_i32('ready',1); nv.commit()
+    try: prefs=load()
+    except Exception as e:
+        choose('Error preferencias',[repr(e)[:43]]); return
+    now=cat_clock()
+    def expire():
+        if now is None: return
+        d={k:list(v) for k,v in prefs.items()}
+        for v in d.values():
+            if v[1]==-2: v[1]=now
+            elif v[1]>0 and now-v[1]>=1296000: v[1]=-1
+        if d!=prefs: save(d); prefs.update(d)
+    def change(n,g,t):
+        d=dict(prefs); d[n]=[g,t]; save(d); prefs.update(d)
+    def state(n): return prefs.get(n,[cat_default(n),0])
+    def fetch():
+        return old.operacion('CONSULTANDO',old.gi.descargar_catalogo)
+    try: expire(); catalog=fetch()
+    except Exception as e:
+        choose('Error catalogo',[old.pr.error(e)[:43]]); return
+    while True:
+        gc.collect()
+        apps=sorted(catalog['applications'],key=lambda a:a['name'])
+        active=[a for a in apps if state(a['name'])[1]==0]
+        trash=[a for a in apps if state(a['name'])[1] not in (0,-1)]
+        groups=[[a for a in active if state(a['name'])[0]==i] for i in range(6)]
+        k=choose('CATALOGO FIRMADO r'+str(catalog['revision']),['Todas (%d)'%len(active)]+[g+' (%d)'%len(groups[i]) for i,g in enumerate(CAT_GROUPS)]+['Papelera (%d)'%len(trash),'Buscar','Refrescar'])
+        if k is None: return
+        if k==9:
+            try:
+                now=cat_clock(); expire(); catalog=fetch()
+            except Exception as e: choose('Error consulta',[old.pr.error(e)[:43]])
+            continue
+        if k==8:
+            q=keyboard('Buscar aplicacion',False)
+            if not q: continue
+            rows=[a for a in active if q.lower() in a['name'].lower()]
+        elif k==7: rows=trash
+        elif k==0: rows=active
+        else: rows=groups[k-1]
+        if k==7:
+            labels=[]
+            for a in rows:
+                t=state(a['name'])[1]
+                days='?d' if now is None or t<0 else str(max(0,(1296000-max(0,now-t)+86399)//86400))+'d'
+                labels.append(days+' '+a['name'])
+            j=choose('PAPELERA - 15 dias',labels+['Vaciar papelera'])
+            if j is None: continue
+            if j==len(rows):
+                if rows and choose('Ocultar definitivamente?',['Cancelar','Confirmar'])==1:
+                    try:
+                        d=dict(prefs)
+                        for a in rows:
+                            n=a['name']; d[n]=[state(n)[0],-1]
+                        save(d); prefs.update(d)
+                    except Exception as e: choose('Error guardado',[repr(e)[:43]])
+                continue
+            n=rows[j]['name']
+            if choose(n,['Restaurar','Volver'])==0:
+                try: change(n,state(n)[0],0)
+                except Exception as e: choose('Error guardado',[repr(e)[:43]])
+            continue
+        j=choose('APLICACIONES',[a['name'] for a in rows])
+        if j is None: continue
+        a=rows[j]; n=a['name']; g=state(n)[0]
+        j=choose(n,['Instalar / actualizar','Informacion','Cambiar categoria','Mover a papelera'])
+        try:
+            if j==0:
+                if old.existe_lote(): choose('BLOQUEADO',['Lote pendiente','Recuperar via WebTerminal'])
+                elif old.estado_app(a)=='INSTALADA': choose('YA INSTALADA',['Coincide con catalogo firmado'])
+                elif choose('Confirmar instalacion',[ 'Cancelar','Instalar '+n])==1:
+                    result=old.operacion('INSTALANDO',old.individual.instalar,n,catalog['revision'],a['sha256'])
+                    choose('Resultado',['Instalacion OK' if result else 'Sin cambios'])
+            elif j==1: choose('INFORMACION',[n,'Version '+a['version'],old.estado_app(a),CAT_GROUPS[g]])
+            elif j==2:
+                c=choose('CATEGORIA',list(CAT_GROUPS))
+                if c is not None: change(n,c,0)
+            elif j==3 and choose('Mover a papelera?',['Cancelar','Confirmar 15 dias'])==1:
+                change(n,g,now if now is not None else -2)
+        except Exception as e:
+            choose('Error operacion',[old.pr.error(e)[:43],'Lote pendiente: '+str(old.existe_lote())])
 
 def iniciar():
     M5.begin()
@@ -465,7 +578,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.18k", 250, 17)
+        texto("V0.19a", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -521,7 +634,7 @@ def iniciar():
     wifi_last=None
     wifi_poll=time.ticks_ms()
     battery_poll=time.ticks_ms()
-    print("M5-AI Builder V0.18k iniciado")
+    print("M5-AI Builder V0.19a iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
@@ -578,15 +691,9 @@ def iniciar():
                         time.sleep_ms(50)
                     time.sleep_ms(150)
                     try:
-                        import catalogo_v09b
-                        catalogo_v09b.iniciar()
+                        catalogo_organizado()
                     except Exception as e:
-                        print("Error catalogo V0.9b:", repr(e))
-                        try:
-                            import catalogo
-                            catalogo.iniciar()
-                        except Exception as e2:
-                            print("Error catalogo anterior:", repr(e2))
+                        choose('Error catalogo',[repr(e)[:43]])
                     while M5.Touch.getCount() > 0:
                         M5.update()
                         time.sleep_ms(50)
