@@ -75,3 +75,20 @@ def open_tile(i):
     import core_payload as c
     c.flash_button('Abrir',8+154*(i%2),66+34*(i//2),150,30)
     installed_menu(i)
+
+def catalog_grid(revision,total,counts,trash):
+    import core_payload as c
+    c.screen('CATALOGO FIRMADO r'+str(revision))
+    labels=['Todas','Ingenieria','Meteorologia','Juegos','Utilidades','Sistema/pruebas','Otros','Papelera','Buscar','Refrescar']
+    nums=[total]+counts+[trash,None,None]
+    for i,label in enumerate(labels):
+        tile(i if i<7 else (6 if i==7 else 7 if i==8 else 0),8+154*(i%2),36+34*(i//2),label,nums[i])
+    c.button('VOLVER',8,208,304,27)
+    while True:
+        x,y=c.touch()
+        if 8<=x<312 and 208<=y<235:
+            c.flash_button('VOLVER',8,208,304,27); return None
+        for i in range(10):
+            xx=8+154*(i%2); yy=36+34*(i//2)
+            if xx<=x<xx+150 and yy<=y<yy+30:
+                c.flash_button(labels[i],xx,yy,150,30); return i
