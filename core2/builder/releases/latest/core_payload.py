@@ -318,18 +318,22 @@ def apps_locales():
             ui.choose('Error instalacion',[str(e)[:70],'Volver'])
         finally: gc.collect()
 
-def gestionar_app(nombre,local):
+def gestionar_app(nombre,local,direct=False):
     import os,gc
     import wifi_v15 as ui
     dst=BASE+'/local_apps/'+nombre if local else None
     while True:
         opts=['Ejecutar','Informacion','Actualizar','Ver codigo fuente','Enviar Cardputer','Desinstalar','Volver']
-        j=ui.choose(nombre[:40],opts)
+        once=direct
+        j=0 if direct else ui.choose(nombre[:40],opts)
+        direct=False
         if j is None or j==6: return
         try:
             if j==0:
                 if local:
-                    if ui.choose('Codigo con acceso al equipo',['Cancelar','Ejecutar si confias'])!=1: continue
+                    if ui.choose('Codigo con acceso al equipo',['Cancelar','Ejecutar si confias'])!=1:
+                        if once: return
+                        continue
                     gc.collect()
                     try:
                         with open(dst+'.sha256','rb') as f: expected=f.read(33)
@@ -388,7 +392,9 @@ def gestionar_app(nombre,local):
             except Exception: print('App:',repr(e))
             gc.collect()
             ui.choose('Error aplicacion',[repr(e)[:70],'Volver'])
-        finally: gc.collect()
+        finally:
+            gc.collect()
+            if once: return
 
 LIB_ROOT=BASE+'/libraries'
 # Reference bytes from the validated IMU library, covered by Builder signature.
@@ -587,7 +593,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.20b", 250, 17)
+        texto("V0.20c", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -595,11 +601,12 @@ def iniciar():
         bateria()
         texto("APLICACIONES INSTALADAS", 15, 52)
         import builder_categories
+        builder_categories.invalidate()
         builder_categories.draw_home()
         M5.Lcd.fillRect(12, 207, 143, 28, VERDE)
         M5.Lcd.fillRect(165, 207, 143, 28, AZUL)
-        texto("AJUSTES", 55, 215)
-        texto("CATALOGO", 205, 215)
+        M5.Lcd.setTextColor(BLANCO,VERDE); M5.Lcd.drawString("AJUSTES",55,215)
+        M5.Lcd.setTextColor(BLANCO,AZUL); M5.Lcd.drawString("CATALOGO",205,215)
         print("Aplicaciones:", apps)
         return zonas
     def esperar_toque():
@@ -639,7 +646,7 @@ def iniciar():
     wifi_last=None
     wifi_poll=time.ticks_ms()
     battery_poll=time.ticks_ms()
-    print("M5-AI Builder V0.20b iniciado")
+    print("M5-AI Builder V0.20c iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
