@@ -26,7 +26,9 @@ def snapshot():
     return _cache
 def name(n):
     names={'inclinometro_core2':'Inclinometro','nivel_ingenieria_core2':'Nivel de ingenieria','m5_weather_core2':'Meteorologia','m5_life_core2':'Juego de la vida','m5_rps_battle_core2':'Piedra papel tijera','m5_file_server_core2':'Servidor de archivos'}
-    return names.get(n,n.replace('.py','').replace('_core2','').replace('_',' ').capitalize())
+    if n in names: return names[n]
+    label=n.replace('.py','').replace('_core2','').replace('_',' ')
+    return label[:1].upper()+label[1:]
 def installed_menu(k=None):
     import core_payload as c
     import M5,esp32,json
