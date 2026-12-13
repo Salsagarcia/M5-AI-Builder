@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 37,
+  "revision": 38,
   "applications": [
     {
       "name": "prueba_github",
@@ -134,6 +134,13 @@
       "path": "apps/m5_rps_battle_core2.py",
       "sha256": "87286b7a7738f7925e42a6329de389d9a064c78f96635cf7880a7006171d3c4f",
       "bytes": 8326
+    },
+    {
+      "name": "precheck_ota_modular_core2",
+      "version": "0.1",
+      "path": "apps/precheck_ota_modular_core2.py",
+      "sha256": "d2c77cb1dbc8184bd1fdcd47e8ad374fbb26be207c29bedfc0a904c7185d4713",
+      "bytes": 8037
     }
   ]
 }
