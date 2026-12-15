@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 39,
+  "revision": 40,
   "applications": [
     {
       "name": "prueba_github",
@@ -148,6 +148,13 @@
       "path": "apps/migrar_ota_modular_core2.py",
       "sha256": "64bbc3bd40654b217e3bdd51b9e9f3f32c69122bedcb26647beb2b86333d2d06",
       "bytes": 9173
+    },
+    {
+      "name": "orbitales_3d_core2",
+      "version": "0.1",
+      "path": "apps/orbitales_3d_core2.py",
+      "sha256": "75c061af7c2f5fd4cb0a151bf3030c23cab9cadce187b5a96e2e1ac788befa25",
+      "bytes": 4995
     }
   ]
 }
