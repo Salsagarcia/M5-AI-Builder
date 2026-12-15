@@ -1,4 +1,4 @@
-# Orbitales 3D V0.2 - hydrogenic real orbitals, sampled probability cloud
+# Orbitales 3D V0.3 - hydrogenic real orbitals, sampled probability cloud
 import M5,time,math,random,gc
 from array import array
 BG=0x101c2c
@@ -63,18 +63,43 @@ def mesh(l,m,sg):
             pts.append((r*t*math.cos(phi),r*t*math.sin(phi),r*z,v>=0))
     return [(x/peak,y/peak,z/peak,sgn) for x,y,z,sgn in pts]
 
+SYMBOLS=('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og').split()
+ORDER=((1,0),(2,0),(2,1),(3,0),(3,1),(4,0),(3,2),(4,1),(5,0),(4,2),(5,1),(6,0),(4,3),(5,2),(6,1),(7,0),(5,3),(6,2),(7,1))
+# Ground-state exceptions to Madelung filling; superheavy assignments predicted.
+EX={24:((4,0,1),(3,2,5)),29:((4,0,1),(3,2,10)),41:((5,0,1),(4,2,4)),42:((5,0,1),(4,2,5)),44:((5,0,1),(4,2,7)),45:((5,0,1),(4,2,8)),46:((5,0,0),(4,2,10)),47:((5,0,1),(4,2,10)),57:((4,3,0),(5,2,1)),58:((4,3,1),(5,2,1)),64:((4,3,7),(5,2,1)),78:((6,0,1),(5,2,9)),79:((6,0,1),(5,2,10)),89:((5,3,0),(6,2,1)),90:((5,3,0),(6,2,2)),91:((5,3,2),(6,2,1)),92:((5,3,3),(6,2,1)),93:((5,3,4),(6,2,1)),96:((5,3,7),(6,2,1)),103:((6,2,0),(7,1,1)),110:((7,0,1),(6,2,9)),111:((7,0,1),(6,2,10))}
+def config(z):
+    d={}; left=z
+    for n,l in ORDER:
+        k=min(left,4*l+2); d[n,l]=k; left-=k
+    for n,l,k in EX.get(z,()):d[n,l]=k
+    return d
+def zeff(z,n,l,d):
+    shield=0.
+    for (a,b),k in d.items():
+        if l<2:
+            if a==n and b<2:shield+=k*(.30 if n==1 else .35)
+            elif a==n-1:shield+=.85*k
+            elif a<n-1:shield+=k
+        else:
+            if a<n or (a==n and b<l):shield+=k
+            elif a==n and b==l:shield+=.35*k
+    if d.get((n,l),0):shield-=.30 if n==1 else .35
+    return max(.1,z-shield)
 def ejecutar():
     import wifi_v15 as ui
     lcd=M5.Lcd
-    n=1;l=0;m=0;sg=0
+    n=1;l=0;m=0;sg=0; Z=1; cfg=config(Z); effective=1.
     yaw=.5; pitch=.3; zoom=1.; axes=True
     pts=None; signs=None; surface=None; mode=0
     def select():
-        a=ui.choose('NIVEL PRINCIPAL n',['1','2','3','4'])
+        a=ui.choose('NIVEL PRINCIPAL n',['1','2','3','4','5','6','7'])
         if a is None:return None
-        b=ui.choose('SUBNIVEL',['spdf'[j] for j in range(a+1)])
+        b=ui.choose('SUBNIVEL',['%s (%d e)'%('spdfghi'[j],cfg.get((a+1,j),0)) for j in range(a+1)])
         if b is None:return None
         labels=(['s'] if b==0 else ['pz','px','py'] if b==1 else ['dz2','dxz','dyz','dx2-y2','dxy'] if b==2 else ['f z3','f xz2','f yz2','f z(x2-y2)','f xyz','f x(x2-3y2)','f y(3x2-y2)'])
+        if b>3:labels=['m=0']+[str(j)+t for j in range(1,b+1) for t in (' cos',' sin')]
+        count=cfg.get((a+1,b),0); cap=2*b+1
+        labels=[v+' '+('2e' if j+cap<count else '1e' if j<count else '0e') for j,v in enumerate(labels)]
         c=ui.choose('ORBITAL REAL',labels)
         if c is None:return None
         return a+1,b,(c+1)//2,(c-1)%2 if c else 0
@@ -112,14 +137,15 @@ def ejecutar():
         lcd.fillRect(159,114,3,3,0xffffff)
     def header():
         lcd.fillScreen(BG)
-        ui.text('%d%s | %s | %.2f eV'%(n,'spdf'[l],'Nube' if mode==0 else 'Malla angular',-13.6057/n**2),6,4)
+        ui.text('%s %d%s | %s | Zef %.2f'%(SYMBOLS[Z-1],n,'spdfghi'[l],'Nube' if mode==0 else 'Malla',effective),6,4)
         ui.text('Nodos: radial %d / angular %d'%(n-l-1,l),6,17)
         for i,label in enumerate(('Orbital','-','+','Modo','Menu')):
             ui.button(label,i*64+1,204,62,32)
     while True:
         if pts is None:
             ui.screen('Calculando nube...')
-            gc.collect();pts,signs=cloud(n,l,m,sg);surface=mesh(l,m,sg)
+            gc.collect();effective=zeff(Z,n,l,cfg);pts,signs=cloud(n,l,m,sg);surface=mesh(l,m,sg)
+            for i in range(len(pts)):pts[i]/=effective
         header();render()
         last=None; lastdraw=time.ticks_ms()
         while True:
@@ -129,13 +155,20 @@ def ejecutar():
                 if last is None and 204<=y<236 and 0<=x<320:
                     k=x//64
                     while M5.Touch.getCount():M5.update();time.sleep_ms(20)
-                    ui.flash_button(('Orbital','-','+','Ejes','Salir')[k],k*64+1,204,62,32)
+                    ui.flash_button(('Orbital','-','+','Modo','Menu')[k],k*64+1,204,62,32)
                     if k==4:
-                        j=ui.choose('OPCIONES',['Ejes ON/OFF','Restablecer vista','Informacion','Salir'])
+                        j=ui.choose('OPCIONES',['Ejes ON/OFF','Restablecer vista','Informacion','Salir','Elemento','Configuracion'])
                         if j==3:return
+                        if j==4:
+                            g=ui.choose('NUMERO ATOMICO',['%d-%d'%(i+1,min(i+20,118)) for i in range(0,118,20)])
+                            if g is not None:
+                                q=ui.choose('ELEMENTO',['%d %s'%(i+1,SYMBOLS[i]) for i in range(g*20,min(g*20+20,118))])
+                                if q is not None:Z=g*20+q+1;cfg=config(Z);pts=None;zoom=1.
+                        elif j==5:
+                            ui.choose('CONFIG '+SYMBOLS[Z-1],['%d%s %d e'%(a,'spdfghi'[b],cfg[a,b]) for a,b in ORDER if cfg[a,b]])
                         if j==0:axes=not axes
                         elif j==1:yaw=.5;pitch=.3;zoom=1.
-                        elif j==2:ui.choose('ORBITAL HIDROGENO',[ 'n=%d l=%d |m|=%d'%(n,l,m),'Energia %.3f eV'%(-13.6057/n**2),'Nodos radiales: %d'%(n-l-1),'Nodos angulares: %d'%l,'Nube: densidad |psi|^2','Malla: amplitud angular','Naranja + / azul -'])
+                        elif j==2:ui.choose('MODELO APROXIMADO',[ 'n=%d l=%d |m|=%d'%(n,l,m),'E aprox %.3f eV'%(-13.6057*effective**2/n**2),'Nodos radiales: %d'%(n-l-1),'Nodos angulares: %d'%l,'Nube: densidad |psi|^2','Malla: amplitud angular','Naranja + / azul -'])
                         break
                     if k==0:
                         v=select()
