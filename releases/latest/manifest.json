@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 40,
+  "revision": 41,
   "applications": [
     {
       "name": "prueba_github",
@@ -151,10 +151,10 @@
     },
     {
       "name": "orbitales_3d_core2",
-      "version": "0.1",
+      "version": "0.2",
       "path": "apps/orbitales_3d_core2.py",
-      "sha256": "75c061af7c2f5fd4cb0a151bf3030c23cab9cadce187b5a96e2e1ac788befa25",
-      "bytes": 4995
+      "sha256": "60795faf3ff26ecb008c9639d020c843d22cc2b82d14e3f1bede61bc3824d5e8",
+      "bytes": 6781
     }
   ]
 }
