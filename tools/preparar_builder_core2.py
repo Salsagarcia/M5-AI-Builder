@@ -23,7 +23,7 @@ version=os.environ['BUILDER_VERSION']
 if not re.fullmatch(r'[0-9]+\.[0-9]+[a-z]?',version): raise ValueError('Version')
 files=[]
 payload={}
-names=['core_payload.py','wifi_v15.py','builder_categories.py']
+names=['core_payload.py','wifi_v15.py','builder_categories.py','builder_storage.py']
 for name in names:
     p=pending/name
     if p.is_symlink(): raise ValueError('Symlink')
