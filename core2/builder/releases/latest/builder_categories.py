@@ -46,7 +46,7 @@ def installed_menu(k=None):
         c.screen(('TODAS' if k==0 else 'BUSCAR' if k==7 else c.CAT_GROUPS[k-1].upper())+' '+str(len(rows)))
         for i,(n,l) in enumerate(rows[page*4:page*4+4]):
             y=36+i*40
-            c.button(('L: ' if l else '')+name(n)[:28],8,y,248,35)
+            c.button(('L: ' if l else c.storage_label(n)+': ')+name(n)[:25],8,y,248,35)
             c.button('...',262,y,50,35,0x66539b)
         c.button('<',8,204,55,30); c.button('VOLVER',69,204,182,30); c.button('>',257,204,55,30)
         print('Menu apps ms:',time.ticks_diff(time.ticks_ms(),t))

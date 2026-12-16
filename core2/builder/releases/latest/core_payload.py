@@ -254,8 +254,16 @@ def local_names(d):
     try: return sorted(n for n in os.listdir(d) if n.endswith('.py') and len(n)<=64 and not n.startswith('.') and all(c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in n) and not os.stat(d+'/'+n)[0]&0x4000)
     except OSError: return []
 
+def sd_signed():
+    import builder_storage as st
+    return st.sd_signed()
+
+def storage_label(n):
+    import builder_storage as st
+    return st.storage_label(n)
+
 def all_apps():
-    return [(n,False) for n in manager.listar()]+[(n,True) for n in local_names(BASE+'/local_apps')]
+    return [(n,False) for n in sorted(set(manager.listar()+sd_signed()))]+[(n,True) for n in local_names(BASE+'/local_apps')]
 
 def digest(p):
     import hashlib
@@ -319,82 +327,8 @@ def apps_locales():
         finally: gc.collect()
 
 def gestionar_app(nombre,local,direct=False):
-    import os,gc
-    import wifi_v15 as ui
-    dst=BASE+'/local_apps/'+nombre if local else None
-    while True:
-        opts=['Ejecutar','Informacion','Actualizar','Ver codigo fuente','Enviar Cardputer','Desinstalar','Volver']
-        once=direct
-        j=0 if direct else ui.choose(nombre[:40],opts)
-        direct=False
-        if j is None or j==6: return
-        try:
-            if j==0:
-                if local:
-                    if ui.choose('Codigo con acceso al equipo',['Cancelar','Ejecutar si confias'])!=1:
-                        if once: return
-                        continue
-                    gc.collect()
-                    try:
-                        with open(dst+'.sha256','rb') as f: expected=f.read(33)
-                    except OSError:
-                        ui.choose('Sin referencia de integridad',['Reinstalar desde recibidos','Volver'])
-                        continue
-                    with open(dst,'rb') as f: raw=f.read(32769)
-                    import hashlib
-                    if not raw or len(raw)>32768 or hashlib.sha256(raw).digest()!=expected:
-                        ui.choose('Integridad incorrecta',['Reinstalar aplicacion','Volver'])
-                        continue
-                    data=raw.decode()
-                    del raw
-                    program=compile(data,dst,'exec'); del data
-                    exec(program,{'__name__':'__main__','__file__':dst}); del program
-                    msg='Ejecucion finalizada'
-                else: msg='Ejecucion correcta' if manager.ejecutar(nombre) else 'Error ejecucion'
-                ui.choose('Resultado',[msg,'Volver'])
-            elif j==1:
-                if local:
-                    import binascii
-                    h=binascii.hexlify(digest(dst)).decode()
-                    ui.choose('Informacion',[nombre,'Local no firmada',str(os.stat(dst)[6])+' bytes',h[:32],h[32:],'Volver'])
-                else: ui.choose('Informacion',[nombre,'Catalogo / gestor anterior','Volver'])
-            elif j==2:
-                if local: ui.choose('Actualizacion local',['Desinstalar e instalar nueva copia','Volver'])
-                else:
-                    catalogo_organizado()
-            elif j in (3,4):
-                if not local:
-                    ui.choose('Origen gestionado por catalogo',['No disponible en esta version','Volver']); continue
-                if j==4:
-                    if ui.choose('Enviar codigo',['Cancelar','Enviar'])==1: ui.ble_psk_test(source=dst)
-                else:
-                    with open(dst,'rb') as f:
-                        while True:
-                            b=f.read(240)
-                            if not b: break
-                            lines=[]
-                            for line in b.decode('utf-8','replace').split('\n'):
-                                lines.extend(line[i:i+38] for i in range(0,len(line),38))
-                            if ui.choose('Codigo - solo lectura',lines+['Siguiente bloque']) is None: break
-            elif j==5 and ui.choose('Confirmar desinstalacion',['Cancelar','Borrar'])==1:
-                if local:
-                    os.remove(dst)
-                    try: os.remove(dst+'.sha256')
-                    except OSError: pass
-                    if hasattr(os,'sync'): os.sync()
-                    ok,msg=True,'Desinstalada'
-                else: ok,msg=manager.desinstalar(nombre)
-                ui.choose('Resultado',[msg,'Volver'])
-                if ok: return
-        except (Exception,SystemExit,KeyboardInterrupt) as e:
-            import sys
-            try: sys.print_exception(e)
-            except Exception: print('App:',repr(e))
-            gc.collect()
-            ui.choose('Error aplicacion',[repr(e)[:70],'Volver'])
-        finally:
-            gc.collect()
-            if once: return
+    import builder_storage as st
+    return st.gestionar_app(nombre,local,direct)
 
 LIB_ROOT=BASE+'/libraries'
 # Reference bytes from the validated IMU library, covered by Builder signature.
@@ -593,7 +527,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.20d", 250, 17)
+        texto("V0.21b", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -646,7 +580,7 @@ def iniciar():
     wifi_last=None
     wifi_poll=time.ticks_ms()
     battery_poll=time.ticks_ms()
-    print("M5-AI Builder V0.20d iniciado")
+    print("M5-AI Builder V0.21b iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
