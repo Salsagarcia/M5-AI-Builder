@@ -1,6 +1,6 @@
 import core_payload as c
 from core_payload import BASE, manager, digest, mount_sd, catalogo_organizado
-# SD archive: signed apps are restored to the original manager path before execution.
+# SD execution with verified catalog proof.
 SD_APPS='/sd/m5_signed_apps'
 def sd_signed():
     import os
@@ -33,7 +33,7 @@ def storage_copy(src,dst):
         except OSError:pass
 def storage_move(n,to_sd):
     import os
-    if not mount_sd():raise ValueError('microSD no disponible')
+    sd_guard(n)
     try:os.mkdir(SD_APPS)
     except OSError:pass
     f=BASE+'/apps/'+n+'.py'; d=SD_APPS+'/'+n+'.py'
@@ -44,6 +44,81 @@ def storage_move(n,to_sd):
 def storage_label(n):
     if n in manager.listar():return 'F'
     return 'SD' if n in sd_signed() else '?'
+
+def sd_guard(n):
+    import os
+    import lote_v06o as lote
+    letters='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    if not isinstance(n,str) or not n or len(n)>48 or n[0] not in letters or any(x not in letters+'0123456789_' for x in n) or n in ('boot','main','menu','manager'):
+        raise ValueError('Nombre invalido')
+    if lote.existe(lote.REGISTRO):raise ValueError('Actualizacion pendiente')
+    if not mount_sd():raise ValueError('microSD no disponible')
+    for root in (BASE+'/apps',SD_APPS):
+        for suffix in ('.new','.newtxn','.bak','.txn','.old','.commit','.partial'):
+            if lote.existe(root+'/'+n+'.py'+suffix):raise ValueError('Transaccion pendiente')
+
+def verify_sd(n,raw,manifest,sig):
+    import binascii,hashlib,json,ecdsa_verify,signed_catalog,revision_store
+    with open(BASE+'/trusted_public_key.hex','r') as f:
+        key=binascii.unhexlify(f.read().strip())
+    if len(key)!=65 or key[0]!=4 or len(sig)!=128 or not ecdsa_verify.verificar(manifest,key,binascii.unhexlify(sig)):
+        raise ValueError('Firma ECDSA invalida')
+    cat=json.loads(manifest.decode('utf-8'))
+    if cat['schema_version']!=2:raise ValueError('Esquema invalido')
+    revision_store.comprobar(cat['revision'])
+    matches=[a for a in cat['applications'] if a['name']==n]
+    if len(matches)!=1:raise ValueError('App no firmada')
+    a=matches[0]
+    signed_catalog._validar_app(a)
+    if len(raw)!=a['bytes'] or binascii.hexlify(hashlib.sha256(raw).digest()).decode()!=a['sha256']:
+        raise ValueError('SHA256 no coincide con catalogo')
+
+def sd_proof(n,raw):
+    import os
+    import github_integracion_v06l as gi
+    import wifi_v15 as ui
+    import lote_v06o as lote
+    p=SD_APPS+'/'+n+'.proof'
+    if lote.existe(p):
+        with open(p,'rb') as f: data=f.read(8322)
+        if len(data)>8321 or data[128:129]!=b'\n':raise ValueError('Referencia SD invalida')
+        verify_sd(n,raw,data[129:],data[:128])
+        return
+    if ui.choose('Primera verificacion SD',['Cancelar','Verificar por Internet'])!=1:
+        raise ValueError('Verificacion cancelada')
+    import catalogo_v09b as old
+    old.operacion('VERIFICAR SD',gi.descargar_catalogo)
+    manifest,sig=gi._cache_raw,gi._cache_sig
+    verify_sd(n,raw,manifest,sig)
+    tmp=p+'.partial'
+    if lote.existe(tmp):raise ValueError('Referencia temporal pendiente')
+    with open(tmp,'xb') as f:
+        f.write(sig+b'\n'+manifest)
+        f.flush()
+    if hasattr(os,'sync'):os.sync()
+    with open(tmp,'rb') as f: data=f.read(8322)
+    if data!=sig+b'\n'+manifest:raise ValueError('Referencia no guardada')
+    os.rename(tmp,p)
+    if hasattr(os,'sync'):os.sync()
+
+def ejecutar_sd(n):
+    import gc
+    sd_guard(n)
+    path=SD_APPS+'/'+n+'.py'
+    with open(path,'rb') as f: raw=f.read(32769)
+    if not raw or len(raw)>32768:raise ValueError('Tamano invalido')
+    sd_proof(n,raw)
+    sd_guard(n)
+    source=raw.decode('utf-8')
+    del raw
+    gc.collect()
+    program=compile(source,path,'exec')
+    del source
+    env={'__name__':n,'__file__':path}
+    exec(program,env)
+    del program
+    env['ejecutar']()
+    return True
 
 def gestionar_app(nombre,local,direct=False):
     import os,gc
@@ -78,11 +153,8 @@ def gestionar_app(nombre,local,direct=False):
                     exec(program,{'__name__':'__main__','__file__':dst}); del program
                     msg='Ejecucion finalizada'
                 else:
-                    if nombre not in manager.listar():
-                        ui.choose('Aplicacion en microSD',['Restaurar a Flash para ejecutar','Volver'])
-                        if ui.choose('Confirmar restauracion',['Cancelar','Restaurar'])!=1:return
-                        storage_move(nombre,False)
-                    msg='Ejecucion correcta' if manager.ejecutar(nombre) else 'Error ejecucion'
+                    ok=manager.ejecutar(nombre) if nombre in manager.listar() else ejecutar_sd(nombre)
+                    msg='Ejecucion correcta' if ok else 'Error ejecucion'
                 ui.choose('Resultado',[msg,'Volver'])
             elif j==1:
                 if local:
