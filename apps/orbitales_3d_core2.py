@@ -1,4 +1,4 @@
-# Orbitales 3D V0.3 - hydrogenic real orbitals, sampled probability cloud
+# Orbitales 3D V0.4 - hydrogenic real orbitals, sampled probability cloud
 import M5,time,math,random,gc
 from array import array
 BG=0x101c2c
@@ -21,14 +21,18 @@ def angular(l,m,sg,z,phi):
 def radial(n,l,r):
     x=2*r/n
     return x**l*math.exp(-x/2)*lag(n-l-1,2*l+1,x)
-def cloud(n,l,m,sg):
+def cloud(n,l,m,sg,N):
     # Independent inverse CDF radial and rejection angular sampling.
-    N=650; limit=4*n*n+12; steps=320
+    limit=4*n*n+12; steps=640
     cdf=array('f'); total=0.
     for i in range(steps):
         r=(i+.5)*limit/steps
         total+=r*r*radial(n,l,r)**2
         cdf.append(total)
+    # Radius containing 90 percent of radial probability.
+    k90=0
+    while k90<steps-1 and cdf[k90]<.9*total:k90+=1
+    r90=(k90+1)*limit/steps
     bound=1.
     for j in range(1,m+1): bound*=2*j-1
     # conservative bound for associated Legendre recurrence
@@ -36,6 +40,10 @@ def cloud(n,l,m,sg):
         p=bound; q=(2*m+1)*p
         for j in range(m+2,l+1): p,q=q,((2*j-1)*q+(j+m-1)*p)/(j-m)
         bound=q
+    # Tighter rigorous bound: normalized spherical harmonic addition theorem.
+    ratio=1.
+    for j in range(l-m+1,l+m+1):ratio*=j
+    bound=min(bound,math.sqrt(ratio))
     pts=array('f'); signs=bytearray()
     for i in range(N):
         u=random.random()*total; a=0; b=steps-1
@@ -51,7 +59,7 @@ def cloud(n,l,m,sg):
         t=r*math.sqrt(max(0,1-z*z))
         pts.append(t*math.cos(phi)); pts.append(t*math.sin(phi)); pts.append(r*z)
         signs.append(1 if v*radial(n,l,r)>=0 else 0)
-    return pts,signs
+    return pts,signs,r90
 def mesh(l,m,sg):
     pts=[]; peak=0.
     for i in range(19):
@@ -91,6 +99,21 @@ def ejecutar():
     n=1;l=0;m=0;sg=0; Z=1; cfg=config(Z); effective=1.
     yaw=.5; pitch=.3; zoom=1.; axes=True
     pts=None; signs=None; surface=None; mode=0
+    count_points=1500; auto_scale=True; r90=1.; nodes=False
+    def radial_nodes():
+        roots=[]; prev=lag(n-l-1,2*l+1,0); old=0.
+        for i in range(1,641):
+            x=i*(4*n+24)/640; val=lag(n-l-1,2*l+1,x)
+            if val*prev<0 or val==0:
+                lo=old; hi=x
+                for j in range(16):
+                    mid=(lo+hi)/2
+                    if lag(n-l-1,2*l+1,lo)*lag(n-l-1,2*l+1,mid)<=0:hi=mid
+                    else:lo=mid
+                roots.append((lo+hi)*n/4/effective)
+            old=x;prev=val
+        return roots
+    roots=[]
     def select():
         a=ui.choose('NIVEL PRINCIPAL n',['1','2','3','4','5','6','7'])
         if a is None:return None
@@ -106,7 +129,7 @@ def ejecutar():
     def render():
         lcd.fillRect(0,30,320,170,BG)
         ca=math.cos(yaw);sa=math.sin(yaw);cb=math.cos(pitch);sb=math.sin(pitch)
-        scale=zoom*74/(2.6*n*n+4) if mode==0 else zoom*74
+        scale=(zoom*65/max(r90,.00001) if auto_scale else zoom*53.0) if mode==0 else zoom*74
         def project(x,y,z):
             u=ca*x-sa*y; v=sa*x+ca*y
             return int(160+scale*u),int(115-scale*(cb*z-sb*v)),sb*z+cb*v
@@ -118,6 +141,13 @@ def ejecutar():
                     xx=160+(x-160)*k//16; yy=115+(y-115)*k//16
                     if 0<=xx<320 and 30<=yy<200:lcd.fillRect(xx,yy,1,1,0x8394a5)
                 if 0<=x<305 and 30<=y<185:ui.text(label,x,y)
+        if nodes and mode==0:
+            for rr in roots:
+                radius=int(rr*scale)
+                if 2<=radius<=80:
+                    for k in range(72):
+                        t=k*PI/36
+                        lcd.fillRect(int(160+radius*math.cos(t)),int(115+radius*math.sin(t)),1,1,0x8293a5)
         if mode==1:
             projected=[project(x,y,z) for x,y,z,sgn in surface]
             for i in range(19):
@@ -133,19 +163,26 @@ def ejecutar():
             j=3*i;x,y,d=project(pts[j],pts[j+1],pts[j+2])
             if 1<=x<318 and 31<=y<198:
                 col=(0xffb05c if signs[i] else 0x55caff) if d>=0 else (0x95602c if signs[i] else 0x28698e)
-                lcd.fillRect(x,y,2,2,col)
+                lcd.fillRect(x,y,1 if count_points>=1500 else 2,1 if count_points>=1500 else 2,col)
         lcd.fillRect(159,114,3,3,0xffffff)
+        if mode==0:
+            lcd.fillRect(8,181,125,18,BG)
+            lcd.fillRect(10,195,53,1,0xffffff)
+            lcd.fillRect(10,192,1,6,0xffffff);lcd.fillRect(62,192,1,6,0xffffff)
+            ui.text('%.2g pm'%(53*52.9177/scale),10,181)
     def header():
         lcd.fillScreen(BG)
         ui.text('%s %d%s | %s | Zef %.2f'%(SYMBOLS[Z-1],n,'spdfghi'[l],'Nube' if mode==0 else 'Malla',effective),6,4)
-        ui.text('Nodos: radial %d / angular %d'%(n-l-1,l),6,17)
+        ui.text(('Auto' if auto_scale else 'Fisica')+' R90 %.2g pm | %d pts'%(r90*52.9177,count_points) if mode==0 else 'Malla angular normalizada',6,17)
         for i,label in enumerate(('Orbital','-','+','Modo','Menu')):
             ui.button(label,i*64+1,204,62,32)
     while True:
         if pts is None:
             ui.screen('Calculando nube...')
-            gc.collect();effective=zeff(Z,n,l,cfg);pts,signs=cloud(n,l,m,sg);surface=mesh(l,m,sg)
+            gc.collect();effective=zeff(Z,n,l,cfg);pts,signs,r90=cloud(n,l,m,sg,count_points);surface=None
             for i in range(len(pts)):pts[i]/=effective
+            r90/=effective;roots=radial_nodes()
+        if mode==1 and surface is None:surface=mesh(l,m,sg)
         header();render()
         last=None; lastdraw=time.ticks_ms()
         while True:
@@ -157,7 +194,7 @@ def ejecutar():
                     while M5.Touch.getCount():M5.update();time.sleep_ms(20)
                     ui.flash_button(('Orbital','-','+','Modo','Menu')[k],k*64+1,204,62,32)
                     if k==4:
-                        j=ui.choose('OPCIONES',['Ejes ON/OFF','Restablecer vista','Informacion','Salir','Elemento','Configuracion'])
+                        j=ui.choose('OPCIONES',['Ejes ON/OFF','Restablecer vista','Informacion','Salir','Elemento','Configuracion','Escala Auto / Fisica','Numero de puntos','Nodos radiales ON/OFF'])
                         if j==3:return
                         if j==4:
                             g=ui.choose('NUMERO ATOMICO',['%d-%d'%(i+1,min(i+20,118)) for i in range(0,118,20)])
@@ -166,9 +203,14 @@ def ejecutar():
                                 if q is not None:Z=g*20+q+1;cfg=config(Z);pts=None;zoom=1.
                         elif j==5:
                             ui.choose('CONFIG '+SYMBOLS[Z-1],['%d%s %d e'%(a,'spdfghi'[b],cfg[a,b]) for a,b in ORDER if cfg[a,b]])
+                        if j==6:auto_scale=not auto_scale;zoom=1.
+                        elif j==7:
+                            q=ui.choose('PUNTOS',['650','1500','3000'])
+                            if q is not None:count_points=(650,1500,3000)[q];pts=None
+                        elif j==8:nodes=not nodes
                         if j==0:axes=not axes
                         elif j==1:yaw=.5;pitch=.3;zoom=1.
-                        elif j==2:ui.choose('MODELO APROXIMADO',[ 'n=%d l=%d |m|=%d'%(n,l,m),'E aprox %.3f eV'%(-13.6057*effective**2/n**2),'Nodos radiales: %d'%(n-l-1),'Nodos angulares: %d'%l,'Nube: densidad |psi|^2','Malla: amplitud angular','Naranja + / azul -'])
+                        elif j==2:ui.choose('MODELO APROXIMADO',[ 'n=%d l=%d |m|=%d'%(n,l,m),'E aprox %.3f eV'%(-13.6057*effective**2/n**2),'Nodos radiales: %d'%(n-l-1),'Nodos angulares: %d'%l,'R90 %.3g pm'%(r90*52.9177),'Nodos: '+', '.join('%.2g'%(v*52.9177) for v in roots)+' pm','Nube: densidad |psi|^2','Malla: amplitud angular','Naranja + / azul -'])
                         break
                     if k==0:
                         v=select()
@@ -180,7 +222,7 @@ def ejecutar():
                 if 30<=y<200:
                     if last is not None:
                         yaw+=(x-last[0])*.018;pitch+=(y-last[1])*.018
-                        if time.ticks_diff(time.ticks_ms(),lastdraw)>100:
+                        if time.ticks_diff(time.ticks_ms(),lastdraw)>(160 if count_points>=3000 else 100):
                             render();lastdraw=time.ticks_ms()
                     last=(x,y)
             elif last is not None:
