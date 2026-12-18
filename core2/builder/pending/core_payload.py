@@ -465,12 +465,11 @@ def catalogo_organizado():
         j=choose(n,['Instalar / actualizar','Informacion','Cambiar categoria','Mover a papelera'])
         try:
             if j==0:
-                if old.existe_lote(): choose('BLOQUEADO',['Lote pendiente','Recuperar via WebTerminal'])
-                elif old.estado_app(a)=='INSTALADA': choose('YA INSTALADA',['Coincide con catalogo firmado'])
-                elif choose('Confirmar instalacion',[ 'Cancelar','Instalar '+n])==1:
-                    result=old.operacion('INSTALANDO',old.individual.instalar,n,catalog['revision'],a['sha256'])
-                    choose('Resultado',['Instalacion OK' if result else 'Sin cambios'])
-            elif j==1: choose('INFORMACION',[n,'Version '+a['version'],old.estado_app(a),CAT_GROUPS[g]])
+                import builder_storage as st
+                st.install_catalog(a,catalog['revision'],old)
+            elif j==1:
+                import builder_storage as st
+                choose('INFORMACION',[n,'Version '+a['version'],st.catalog_status(a) or old.estado_app(a),CAT_GROUPS[g]])
             elif j==2:
                 c=choose('CATEGORIA',list(CAT_GROUPS))
                 if c is not None: change(n,c,0)
@@ -527,7 +526,7 @@ def iniciar():
         zonas = []
         M5.Lcd.fillScreen(FONDO)
         texto("M5-AI Builder", 15, 12, 2)
-        texto("V0.21c", 250, 17)
+        texto("V0.21d", 250, 17)
         w,c=pr.wifi()
         M5.Lcd.setTextSize(1)
         M5.Lcd.setTextColor(c,FONDO)
@@ -580,7 +579,7 @@ def iniciar():
     wifi_last=None
     wifi_poll=time.ticks_ms()
     battery_poll=time.ticks_ms()
-    print("M5-AI Builder V0.21c iniciado")
+    print("M5-AI Builder V0.21d iniciado")
     while True:
         M5.update()
         if time.ticks_diff(time.ticks_ms(),wifi_poll)>=1000:
