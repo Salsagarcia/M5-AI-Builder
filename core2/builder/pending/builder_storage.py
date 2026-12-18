@@ -31,22 +31,206 @@ def storage_copy(src,dst):
     finally:
         try:os.remove(tmp)
         except OSError:pass
+# Two-file SD transaction: code + catalog proof. Flash remains intact
+# until both SD files are verified and the transaction is committed.
+def exists(p):
+    import os
+    try:os.stat(p);return True
+    except OSError as e:
+        if e.args and e.args[0]==2:return False
+        raise
+def sync():
+    import os
+    if hasattr(os,'sync'):os.sync()
+def remove_if(p):
+    import os
+    if exists(p):os.remove(p)
+def hash_hex(p):
+    import binascii
+    return binascii.hexlify(digest(p)).decode()
+def data_hash(b):
+    import hashlib,binascii
+    return binascii.hexlify(hashlib.sha256(b).digest()).decode()
+def sd_paths(n):
+    return SD_APPS+'/'+n+'.py',SD_APPS+'/'+n+'.proof'
+def transaction_paths(n):
+    base=SD_APPS+'/'+n
+    return base+'.sdtxn',base+'.sdcommit'
+def recover_sd(n):
+    import os,json
+    journal,commit=transaction_paths(n)
+    paths=sd_paths(n)
+    siblings=[p+s for p in paths for s in ('.sdnew','.sdbak')]
+    if not exists(journal):
+        if any(exists(p) for p in siblings):raise ValueError('Transaccion SD sin registro')
+        if exists(commit):remove_if(commit);sync()
+        return
+    try:
+        with open(journal,'r') as f:record=json.loads(f.read(1024))
+        if not isinstance(record,list) or len(record)!=2:raise ValueError('Registro SD')
+        for pair in record:
+            if not isinstance(pair,list) or len(pair)!=2:raise ValueError('Registro SD')
+            for pos,h in enumerate(pair):
+                if pos==0 and h is None:continue
+                if not isinstance(h,str) or len(h)!=64 or any(c not in '0123456789abcdef' for c in h):
+                    raise ValueError('Registro SD')
+    except (ValueError,TypeError):
+        # A partial journal before staging touches no app files.
+        if not exists(commit) and not any(exists(p) for p in siblings):
+            remove_if(journal);sync();return
+        raise
+    if exists(commit):
+        # Committed: do not clean backups until BOTH new files match.
+        for p,pair in zip(paths,record):
+            if not exists(p) or hash_hex(p)!=pair[1]:raise ValueError('SD comprometida; conservar Flash')
+        for p in siblings:remove_if(p)
+        sync()
+        # Delete journal first; a lone commit marker is safe to clean later.
+        remove_if(journal);sync();remove_if(commit);sync()
+        return
+    # Incomplete: restore the old code and its exact old proof, idempotently.
+    for p,pair in zip(paths,record):
+        old,new=pair
+        bak=p+'.sdbak'
+        if exists(bak):
+            if old is None or hash_hex(bak)!=old:raise ValueError('Respaldo SD incorrecto')
+            if exists(p):
+                if hash_hex(p)!=new:raise ValueError('Destino SD inesperado')
+                remove_if(p);sync()
+            os.rename(bak,p);sync()
+        elif old is not None:
+            if not exists(p) or hash_hex(p)!=old:raise ValueError('Copia anterior SD no recuperable')
+        elif exists(p):
+            if hash_hex(p)!=new:raise ValueError('Destino SD inesperado')
+            remove_if(p);sync()
+        remove_if(p+'.sdnew')
+    sync();remove_if(journal);sync()
+
+def write_exclusive(path,data):
+    with open(path,'xb') as f:
+        f.write(data);f.flush()
+    sync()
+def stage_code(src,dst):
+    with open(src,'rb') as f:
+        with open(dst,'xb') as g:
+            while True:
+                b=f.read(1024)
+                if not b:break
+                g.write(b)
+            g.flush()
+    sync()
+def replace_sd(n,src,proof,source_hash):
+    import json,os
+    paths=sd_paths(n)
+    journal,commit=transaction_paths(n)
+    if hash_hex(src)!=source_hash:raise ValueError('Origen cambio antes de copiar')
+    expected=(source_hash,data_hash(proof))
+    record=[[hash_hex(p) if exists(p) else None,h] for p,h in zip(paths,expected)]
+    # No work is needed if the code and proof are already identical.
+    if all(old==new for old,new in record):return
+    try:
+        write_exclusive(journal,json.dumps(record).encode())
+        stage_code(src,paths[0]+'.sdnew')
+        write_exclusive(paths[1]+'.sdnew',proof)
+        for p,h in zip(paths,expected):
+            if hash_hex(p+'.sdnew')!=h:raise ValueError('Copia temporal SHA256 incorrecta')
+        for p,pair in zip(paths,record):
+            if pair[0] is not None:os.rename(p,p+'.sdbak');sync()
+            os.rename(p+'.sdnew',p);sync()
+        for p,h in zip(paths,expected):
+            if hash_hex(p)!=h:raise ValueError('Copia SD SHA256 incorrecta')
+        write_exclusive(commit,b'OK')
+        recover_sd(n)
+    except Exception:
+        # If recovery cannot run (e.g. card removed), the Flash source stays.
+        recover_sd(n)
+        raise
+
 def storage_move(n,to_sd):
     import os
     sd_guard(n)
-    try:os.mkdir(SD_APPS)
-    except OSError:pass
-    f=BASE+'/apps/'+n+'.py'; d=SD_APPS+'/'+n+'.py'
+    if not exists(SD_APPS):os.mkdir(SD_APPS)
+    f=BASE+'/apps/'+n+'.py'; d,p=sd_paths(n)
     src,dst=(f,d) if to_sd else (d,f)
-    storage_copy(src,dst)
-    os.remove(src)
-    if hasattr(os,'sync'):os.sync()
+    if not exists(src):raise ValueError('Origen no disponible')
+    if not to_sd and exists(dst):raise ValueError('Flash ya existe; resolver desde Flash')
+    # Authenticate the exact source against a signed catalog before moving it.
+    size=os.stat(src)[6]; h=hash_hex(src)
+    proof=proof_for(n,size,h)
+    if to_sd:
+        replace_sd(n,src,proof,h)
+        if hash_hex(d)!=h or hash_hex(p)!=data_hash(proof):raise ValueError('SD no verificada')
+    else:
+        storage_copy(src,dst)
+    if hash_hex(src)!=h or hash_hex(dst)!=h:raise ValueError('Origen o destino cambio')
+    os.remove(src);sync()
+    if not to_sd:remove_if(p);sync()
+
+def delete_sd(n):
+    import os
+    sd_guard(n)
+    code,proof=sd_paths(n)
+    if not exists(code):raise ValueError('App SD no disponible')
+    os.remove(code);sync()
+    remove_if(proof);sync()
+def sd_has(n):
+    if c._sd_manual_off:return False
+    try:return exists(sd_paths(n)[0]) or exists(transaction_paths(n)[0])
+    except OSError:return False
 def storage_label(n):
-    if n in manager.listar():return 'F'
-    return 'SD' if n in sd_signed() else '?'
+    flash=n in manager.listar()
+    sd=sd_has(n)
+    if flash and sd:return 'F+SD'
+    return 'F' if flash else 'SD' if sd else '?'
+def catalog_status(a):
+    import os
+    n=a['name']
+    if not sd_has(n):return None
+    d,p=sd_paths(n)
+    if n in manager.listar():return 'F+SD'
+    if not exists(d):return 'RECUPERAR SD'
+    if os.stat(d)[6]==a['bytes'] and hash_hex(d)==a['sha256']:return 'INSTALADA SD'
+    return 'ACTUALIZAR SD'
+
+def install_catalog(a,revision,old):
+    # Reuse the legacy signed installer; only placement changes.
+    import os
+    import wifi_v15 as ui
+    n=a['name']
+    if old.existe_lote():
+        c.choose('BLOQUEADO',['Lote pendiente','Recuperar via WebTerminal']);return
+    status=catalog_status(a)
+    keep_sd=status is not None
+    if status=='INSTALADA SD':
+        c.choose('YA INSTALADA',['Coincide con catalogo firmado','En microSD']);return
+    state=old.estado_app(a)
+    if state=='INSTALADA' and not keep_sd:
+        c.choose('YA INSTALADA',['Coincide con catalogo firmado']);return
+    title='Actualizar en microSD?' if keep_sd else 'Confirmar instalacion'
+    action='Completar traslado SD' if keep_sd and state=='INSTALADA' else 'Instalar '+n
+    if c.choose(title,['Cancelar',action])!=1:return
+    if keep_sd:sd_guard(n)
+    if state!='INSTALADA':
+        result=old.operacion('INSTALANDO',old.individual.instalar,n,revision,a['sha256'])
+        if not keep_sd:
+            c.choose('Resultado',['Instalacion OK' if result else 'Sin cambios']);return
+    # The installer may have returned without updating; never move a stale
+    # Flash copy merely because an SD copy was detected.
+    src=BASE+'/apps/'+n+'.py'
+    if not exists(src) or os.stat(src)[6]!=a['bytes'] or hash_hex(src)!=a['sha256']:
+        raise ValueError('Actualizacion Flash no verificada')
+    try:
+        ui.screen('Actualizando microSD...')
+        storage_move(n,True)
+        c.choose('Resultado',['Actualizada en microSD','Flash liberada'])
+    except Exception as e:
+        msg='Comprobar almacenamiento'
+        try:
+            if exists(src) and hash_hex(src)==a['sha256']:msg='Actualizacion en Flash'
+        except OSError:pass
+        c.choose('Traslado SD no finalizado',[msg,repr(e)[:43],'Reintentar Mover Flash / SD'])
 
 def sd_guard(n):
-    import os
     import lote_v06o as lote
     letters='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
     if not isinstance(n,str) or not n or len(n)>48 or n[0] not in letters or any(x not in letters+'0123456789_' for x in n) or n in ('boot','main','menu','manager'):
@@ -56,9 +240,11 @@ def sd_guard(n):
     for root in (BASE+'/apps',SD_APPS):
         for suffix in ('.new','.newtxn','.bak','.txn','.old','.commit','.partial'):
             if lote.existe(root+'/'+n+'.py'+suffix):raise ValueError('Transaccion pendiente')
+    recover_sd(n)
 
-def verify_sd(n,raw,manifest,sig):
-    import binascii,hashlib,json,ecdsa_verify,signed_catalog,revision_store
+def verify_sd_hash(n,size,h,manifest,sig):
+    import binascii,json,ecdsa_verify,signed_catalog,revision_store
+    if not 0<size<=32768 or len(manifest)>8192:raise ValueError('Tamano invalido')
     with open(BASE+'/trusted_public_key.hex','r') as f:
         key=binascii.unhexlify(f.read().strip())
     if len(key)!=65 or key[0]!=4 or len(sig)!=128 or not ecdsa_verify.verificar(manifest,key,binascii.unhexlify(sig)):
@@ -70,37 +256,42 @@ def verify_sd(n,raw,manifest,sig):
     if len(matches)!=1:raise ValueError('App no firmada')
     a=matches[0]
     signed_catalog._validar_app(a)
-    if len(raw)!=a['bytes'] or binascii.hexlify(hashlib.sha256(raw).digest()).decode()!=a['sha256']:
+    if size!=a['bytes'] or h!=a['sha256']:
         raise ValueError('SHA256 no coincide con catalogo')
+def verify_sd(n,raw,manifest,sig):
+    verify_sd_hash(n,len(raw),data_hash(raw),manifest,sig)
 
-def sd_proof(n,raw):
-    import os
+def proof_for(n,size,h):
     import github_integracion_v06l as gi
     import wifi_v15 as ui
-    import lote_v06o as lote
-    p=SD_APPS+'/'+n+'.proof'
-    if lote.existe(p):
-        with open(p,'rb') as f: data=f.read(8322)
-        if len(data)>8321 or data[128:129]!=b'\n':raise ValueError('Referencia SD invalida')
-        verify_sd(n,raw,data[129:],data[:128])
-        return
-    if ui.choose('Primera verificacion SD',['Cancelar','Verificar por Internet'])!=1:
-        raise ValueError('Verificacion cancelada')
-    import catalogo_v09b as old
-    old.operacion('VERIFICAR SD',gi.descargar_catalogo)
-    manifest,sig=gi._cache_raw,gi._cache_sig
-    verify_sd(n,raw,manifest,sig)
-    tmp=p+'.partial'
-    if lote.existe(tmp):raise ValueError('Referencia temporal pendiente')
-    with open(tmp,'xb') as f:
-        f.write(sig+b'\n'+manifest)
-        f.flush()
-    if hasattr(os,'sync'):os.sync()
-    with open(tmp,'rb') as f: data=f.read(8322)
-    if data!=sig+b'\n'+manifest:raise ValueError('Referencia no guardada')
-    os.rename(tmp,p)
-    if hasattr(os,'sync'):os.sync()
+    p=sd_paths(n)[1]
+    if exists(p):
+        try:
+            with open(p,'rb') as f:data=f.read(8322)
+            if len(data)>8321 or data[128:129]!=b'\n':raise ValueError('Referencia SD invalida')
+            verify_sd_hash(n,size,h,data[129:],data[:128])
+            return data
+        except Exception:pass
+    # A previous SD proof may be stale. Use the already verified catalog
+    # from installation, or obtain it through the existing signed flow.
+    try:
+        manifest,sig=gi._cache_raw,gi._cache_sig
+        verify_sd_hash(n,size,h,manifest,sig)
+    except Exception:
+        if ui.choose('Verificar aplicacion SD',['Cancelar','Verificar por Internet'])!=1:
+            raise ValueError('Verificacion cancelada')
+        import catalogo_v09b as old
+        old.operacion('VERIFICAR SD',gi.descargar_catalogo)
+        manifest,sig=gi._cache_raw,gi._cache_sig
+        verify_sd_hash(n,size,h,manifest,sig)
+    return sig+b'\n'+manifest
 
+def sd_proof(n,raw):
+    p=sd_paths(n)[1]
+    proof=proof_for(n,len(raw),data_hash(raw))
+    if not exists(p) or hash_hex(p)!=data_hash(proof):
+        # Also refresh existing stale proofs without leaving an unpaired file.
+        replace_sd(n,sd_paths(n)[0],proof,data_hash(raw))
 def ejecutar_sd(n):
     import gc
     sd_guard(n)
@@ -184,7 +375,9 @@ def gestionar_app(nombre,local,direct=False):
                 if local:ui.choose('Apps locales',['No disponible en esta version','Volver'])
                 else:
                     to_sd=nombre in manager.listar()
-                    if ui.choose('Mover a '+('microSD' if to_sd else 'Flash'),['Cancelar','Mover'])==1:
+                    duplicate=to_sd and sd_has(nombre)
+                    title='Reemplazar copia microSD?' if duplicate else 'Mover a '+('microSD' if to_sd else 'Flash')
+                    if ui.choose(title,['Cancelar','Reemplazar' if duplicate else 'Mover'])==1:
                         storage_move(nombre,to_sd)
                         ui.choose('Resultado',['Copia SHA256 OK','Traslado finalizado','Volver'])
                         return
@@ -196,9 +389,17 @@ def gestionar_app(nombre,local,direct=False):
                     if hasattr(os,'sync'): os.sync()
                     ok,msg=True,'Desinstalada'
                 else:
-                    if nombre not in manager.listar():
-                        ui.choose('Aplicacion en SD',['Restaurar a Flash antes de borrar','Volver']);continue
-                    ok,msg=manager.desinstalar(nombre)
+                    flash=nombre in manager.listar()
+                    sd=sd_has(nombre)
+                    if flash and sd:
+                        choice=ui.choose('Dos copias instaladas',['Cancelar','Borrar solo microSD','Borrar solo Flash','Borrar ambas'])
+                        if choice is None or choice==0:continue
+                        if choice==1 or choice==3:delete_sd(nombre)
+                        if choice==2 or choice==3:ok,msg=manager.desinstalar(nombre)
+                        else:ok,msg=True,'Copia SD borrada; Flash conservada'
+                    elif sd:
+                        delete_sd(nombre);ok,msg=True,'Desinstalada de microSD'
+                    else:ok,msg=manager.desinstalar(nombre)
                 ui.choose('Resultado',[msg,'Volver'])
                 if ok: return
         except (Exception,SystemExit,KeyboardInterrupt) as e:
