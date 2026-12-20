@@ -1,8 +1,9 @@
-# Orbitales 3D V0.5 - hydrogenic real orbitals, sampled probability cloud
+# Orbitales 3D V0.6 - hydrogenic real orbitals, sampled probability cloud
 import M5,time,math,random,gc
 from array import array
 BG=0x101c2c
 PI=math.pi
+POINT_OPTIONS=(650,1500,3000,6000)
 def lag(k,a,x):
     if k==0: return 1.0
     p=1.0; q=1+a-x
@@ -21,7 +22,7 @@ def angular(l,m,sg,z,phi):
 def radial(n,l,r):
     x=2*r/n
     return x**l*math.exp(-x/2)*lag(n-l-1,2*l+1,x)
-def cloud(n,l,m,sg,N):
+def cloud(n,l,m,sg,N,compact=False):
     # Independent inverse CDF radial and rejection angular sampling.
     limit=4*n*n+12; steps=640
     cdf=array('f'); total=0.
@@ -44,7 +45,10 @@ def cloud(n,l,m,sg,N):
     ratio=1.
     for j in range(l-m+1,l+m+1):ratio*=j
     bound=min(bound,math.sqrt(ratio))
-    pts=array('f'); signs=bytearray()
+    # High density: use a signed 16-bit grid spanning the sampled radial limit.
+    # The PDF, random samples and phase signs are unchanged.
+    pts=array('h' if compact else 'f'); signs=bytearray(N)
+    packing=32767.0/limit
     for i in range(N):
         u=random.random()*total; a=0; b=steps-1
         while a<b:
@@ -57,8 +61,12 @@ def cloud(n,l,m,sg,N):
             v=angular(l,m,sg,z,phi)
             if random.random()*bound*bound<=v*v: break
         t=r*math.sqrt(max(0,1-z*z))
-        pts.append(t*math.cos(phi)); pts.append(t*math.sin(phi)); pts.append(r*z)
-        signs.append(1 if v*radial(n,l,r)>=0 else 0)
+        x=t*math.cos(phi); y=t*math.sin(phi); z=r*z
+        if compact:
+            for coord in (x,y,z):pts.append(max(-32767,min(32767,int(round(coord*packing)))))
+        else:
+            pts.append(x); pts.append(y); pts.append(z)
+        signs[i]=1 if v*radial(n,l,r)>=0 else 0
     return pts,signs,r90
 def mesh(l,m,sg):
     pts=[]; peak=0.
@@ -132,7 +140,7 @@ def ejecutar():
     sensitivity=1; show_fps=False
     canvas=None; canvas_tried=False; preview_limit=400; mesh_step=2
     ring=[(math.cos(k*PI/36),math.sin(k*PI/36)) for k in range(72)]
-    pts=None; signs=None; surface=None; mode=0
+    pts=None; signs=None; surface=None; mode=0; point_unit=1.
     mesh_projection=None
     count_points=1500; auto_scale=True; r90=1.; nodes=False
     def radial_nodes():
@@ -219,6 +227,9 @@ def ejecutar():
             # No random regeneration, sorting or trig inside the point loop.
             count=min(len(signs),preview_limit) if preview else len(signs)
             size=2 if preview or count_points<1500 else 1
+            # Unpack only through matrix coefficients, once per frame.
+            a*=point_unit;b*=point_unit;c*=point_unit
+            d*=point_unit;e*=point_unit;f*=point_unit
             j=0
             for k in range(count):
                 x0=pts[j];y0=pts[j+1];z0=pts[j+2];j+=3
@@ -278,9 +289,28 @@ def ejecutar():
             ui.button(label,i*64+1,204,62,32)
     while True:
         if pts is None:
-            ui.screen('Calculando nube...')
-            gc.collect();effective=zeff(Z,n,l,cfg);pts,signs,r90=cloud(n,l,m,sg,count_points);surface=None
-            for i in range(len(pts)):pts[i]/=effective
+            signs=None;surface=None;mesh_projection=None
+            gc.collect()
+            ui.screen('Calculando nube... %d pts'%count_points)
+            effective=zeff(Z,n,l,cfg)
+            compact=count_points==6000
+            failed=False
+            try:
+                pts,signs,r90=cloud(n,l,m,sg,count_points,compact)
+            except MemoryError:
+                failed=True
+            if failed:
+                pts=None;signs=None;gc.collect()
+                if count_points==650:
+                    ui.choose('Memoria insuficiente',['Salir']);return
+                fallback=POINT_OPTIONS[POINT_OPTIONS.index(count_points)-1]
+                if ui.choose('Memoria insuficiente',['Usar %d puntos'%fallback,'Salir'])!=0:return
+                count_points=fallback;continue
+            if compact:
+                point_unit=(4*n*n+12)/32767.0/effective
+            else:
+                point_unit=1.
+                for i in range(len(pts)):pts[i]/=effective
             r90/=effective;roots=radial_nodes()
         if mode==1 and surface is None:
             surface=mesh(l,m,sg)
@@ -311,8 +341,8 @@ def ejecutar():
                             ui.choose('CONFIG '+SYMBOLS[Z-1],['%d%s %d e'%(a,'spdfghi'[b],cfg[a,b]) for a,b in ORDER if cfg[a,b]])
                         if j==6:auto_scale=not auto_scale;zoom=1.
                         elif j==7:
-                            q=ui.choose('PUNTOS',['650','1500','3000'])
-                            if q is not None:count_points=(650,1500,3000)[q];pts=None
+                            q=ui.choose('PUNTOS',[str(v) for v in POINT_OPTIONS])
+                            if q is not None and count_points!=POINT_OPTIONS[q]:count_points=POINT_OPTIONS[q];pts=None
                         elif j==8:nodes=not nodes
                         elif j==9:
                             q=ui.choose('SENSIBILIDAD',['Baja','Normal','Alta'])
