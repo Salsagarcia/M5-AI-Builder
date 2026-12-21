@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 46,
+  "revision": 47,
   "applications": [
     {
       "name": "prueba_github",
@@ -162,6 +162,13 @@
       "path": "apps/m5_4enraya_core2.py",
       "sha256": "21d60f4188c4ac8c938f37b93a29c038d4e63c6bf58e723625755682e3a4ee2c",
       "bytes": 10471
+    },
+    {
+      "name": "m5_moleculas_core2",
+      "version": "0.1",
+      "path": "apps/m5_moleculas_core2.py",
+      "sha256": "3411fbf01f6cb9f0ac734b24ef14a398776fee5a4d2543a73a4a8a4ed87782b5",
+      "bytes": 32028
     }
   ]
 }
