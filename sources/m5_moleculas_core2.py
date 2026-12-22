@@ -1,4 +1,4 @@
-# Moleculas 3D V0.3 - interactive educational molecular editor, Core2.
+# Moleculas 3D V0.4 - interactive educational molecular editor, Core2.
 import M5,time,math,gc,json
 BG=0x101b2c
 WHITE=0xffffff
@@ -121,7 +121,7 @@ def direction(m,i,d,theta=None,phi=None,reference=None):
   return best
 def attach(m,i,s,o=1,d=None,theta=None,phi=None,reference=None):
   if len(m['atoms'])>=MAX_ATOMS or len(m['bonds'])>=MAX_BONDS:raise ValueError('Limite molecular')
-  if not room(m,i,o) or el(s)[5]<o:raise ValueError('Valencia neutra excedida')
+  if not room(m,i,o) or el(s)[5]<o:raise ValueError('Valencia excedida')
   if d is None:d=length_for(m['atoms'][i][0],s,o)
   if theta is None:theta=ideal_angle(m,i,o)
   v=direction(m,i,d,theta,phi,reference)
@@ -222,15 +222,21 @@ def encode(s):
   return ''.join(chr(c) if 48<=c<=57 or 65<=c<=90 or 97<=c<=122 or c in (45,46,95,126) else '%%%02X'%c for c in s.encode('utf-8'))
 class HttpError(Exception):
   pass
-def get(path,limit=12000,sdf=False):
+def get(path,limit=12000,sdf=False,query=None):
   import requests
   gc.collect();response=None
   try:
-    response=requests.get(BASE+path,timeout=12,headers={'Accept-Encoding':'identity'})
+    headers={'Accept-Encoding':'identity'}
+    if query is None:response=requests.get(BASE+path,timeout=12,headers=headers)
+    else:
+      headers['Content-Type']='multipart/form-data; boundary=M5Core2SDF'
+      body='--M5Core2SDF\r\nContent-Disposition: form-data; name="sdf"\r\nContent-Type: text/plain\r\n\r\n'+query.replace('\n','\r\n')+'--M5Core2SDF--\r\n'
+      response=requests.post(BASE+path,data=body.encode(),timeout=12,headers=headers)
+
     status=response.status_code
     if status!=200:raise HttpError(status)
     raw=response.raw;data=bytearray()
-    if raw is None:raise ValueError('Respuesta sin flujo')
+    if raw is None:raise ValueError('Sin flujo')
     while True:
       part=raw.read(min(512,limit+1-len(data)))
       if not part:break
@@ -254,9 +260,9 @@ def properties(query,short=False):
   return rows[:10]
 def parse_sdf(text):
   lines=text.splitlines()
-  if len(lines)<5 or 'V2000' not in lines[3]:raise ValueError('SDF V2000 requerido')
+  if len(lines)<5 or 'V2000' not in lines[3]:raise ValueError('SDF no V2000')
   n=int(lines[3][:3]);b=int(lines[3][3:6])
-  if not 1<=n<=MAX_ATOMS or not 0<=b<=MAX_BONDS:raise ValueError('Maximo 120 atomos / 180 enlaces')
+  if not 1<=n<=MAX_ATOMS or not 0<=b<=MAX_BONDS:raise ValueError('Max. 120 atomos/180 enlaces')
   if len(lines)<4+n+b+1:raise ValueError('SDF incompleto')
   atoms=[];bonds=[];seen=set()
   for line in lines[4:4+n]:
@@ -281,7 +287,7 @@ def fetch_model(cid,props=None):
   path='cid/'+str(cid)
   if props is None:
     rows=properties(path)
-    if not rows:raise ValueError('Sin propiedades')
+    if not rows:raise ValueError('Sin datos')
     props=rows[0]
   try:
     txt=get(path+'/SDF?record_type=3d',18000,True);source='PubChem 3D'
@@ -290,10 +296,25 @@ def fetch_model(cid,props=None):
     txt=get(path+'/SDF?record_type=2d',18000,True);source='PubChem 2D (plano)'
   atoms,bonds=parse_sdf(txt)
   return model(props.get('Title') or 'CID '+str(cid),atoms,bonds,cid,source,props,known_key(cid))
-def nearby(cid):
-  data=get('fastsimilarity_2d/cid/'+str(int(cid))+'/cids/JSON?Threshold=85&MaxRecords=12&MaxSeconds=8',6000)
-  ids=[int(n) for n in data['IdentifierList']['CID'] if int(n)!=cid][:10]
+# Export the actual drawn graph, independent of geometry optimization.
+# Current editor represents neutral, explicit-H structures without stereo metadata.
+def export_sdf(m):
+  atoms=m['atoms'];bonds=m['bonds']
+  if m['props'].get('Charge',0) not in (0,'0',None) or any(el(a[0])[5]==0 or abs(valence(m,i)-el(a[0])[5])>.01 for i,a in enumerate(atoms)):raise ValueError('Completa H/valencias')
+  lines=['M5Core2','  M5','', '%3d%3d  0  0  0  0            999 V2000'%(len(atoms),len(bonds))]
+  for a,x,y,z in atoms:lines.append('%10.4f%10.4f%10.4f %-3s 0  0  0  0  0  0  0  0  0  0  0  0'%(x,y,z,a))
+  for a,b,o in bonds:lines.append('%3d%3d%3d  0  0  0  0'%(a+1,b+1,o))
+  return '\n'.join(lines+['M  END','$$$$',''])
+def hits(path,sdf=None,exclude=None):
+  data=get(path,6000,False,sdf)
+  ids=[int(n) for n in data['IdentifierList']['CID'] if int(n)!=exclude][:10]
   return properties('cid/'+','.join(str(n) for n in ids),True) if ids else []
+def identify_model(m):
+  return hits('fastidentity/sdf/cids/JSON?identity_type=same_connectivity&MaxRecords=10&MaxSeconds=8',export_sdf(m))
+def nearby(cid,kind=0,sdf=None):
+  mode=('fastsimilarity_2d','fastsubstructure','fastsuperstructure')[kind]
+  opts='Threshold=85' if kind==0 else 'StripHydrogen=true'
+  return hits(mode+('/sdf' if cid is None else '/cid/'+str(int(cid)))+'/cids/JSON?'+opts+'&MaxRecords=12&MaxSeconds=8',sdf,cid)
 def search(q):
   q=q.strip()
   if not q:raise ValueError('Nombre vacio')
@@ -658,7 +679,7 @@ def ejecutar():
     elif measure_n:msg='Medir: %d/%d atomos'%(len(picks),measure_n)
     elif selected is not None:
       a=mol['atoms'][selected];msg='%s%d | enlaces %g | %s'%(a[0],selected+1,valence(mol,selected),'Bloqueado' if selected in locked else 'toca Editar')
-    else:msg='Arrastra: gira | toca: elige'
+    else:msg='Arrastra para girar'
     txt(msg[:48],5,192,GOLD if note or measure_n else MUTED)
   def draw():
     fill(BG)
@@ -672,14 +693,14 @@ def ejecutar():
     if isinstance(e,HttpError):
       code=e.args[0]
       msg='PubChem HTTP '+str(code)
-      if code==404:msg='Sin coincidencia o estructura'
-      elif code in (429,503):msg='PubChem ocupado; reintentar'
+      if code==404:msg='Sin coincidencia'
+      elif code in (429,503):msg='PubChem ocupado'
     choose('Aviso',[msg[:43],'Volver'])
   def wifi():
     if not ui.wlan().isconnected():raise ValueError('Conecta WiFi')
   def confirm():
     if mol['source'] in ('Modelo editado','Modelo relajado','Modelo inicial'):
-      return choose('Descartar modelo?',['Cancelar','Continuar'])==1
+      return choose('Descartar?',['Cancelar','Continuar'])==1
     return True
   def load_new(m):
     nonlocal mol,previous,opt,initial_on
@@ -689,14 +710,14 @@ def ejecutar():
     load_new(fetch_model(cid,props))
   def choose_prop(rows,title):
     if not rows:raise ValueError('Sin resultados')
-    j=choose(title,[(str(p.get('Title') or 'CID '+str(p['CID']))+' '+str(p.get('MolecularFormula','')))[:43] for p in rows])
+    j=choose(title,[(str(p['CID'])+' '+str(p.get('Title') or p.get('MolecularFormula','')))[:43] for p in rows])
     if j is not None:return rows[j]
     return None
   def choose_preset(items,title):
     j=choose(title,[PRESETS[i][0]+' | '+PRESETS[i][2] for i in items])
     return None if j is None else items[j]
   def open_menu():
-    j=choose('ABRIR',['Biblioteca local','Buscar en PubChem','Nueva','Volver'])
+    j=choose('ABRIR',['Biblioteca local','PubChem','Nueva','Volver'])
     if j is None or j==3:return
     if j==0:
       k=choose_preset(list(range(len(PRESETS))),'BIBLIOTECA')
@@ -705,7 +726,7 @@ def ejecutar():
       q=keyboard('Nombre/CID',False)
       if not q:return
       wifi();screen('Buscando...')
-      p=choose_prop(search(q),'RESULTADOS PUBCHEM')
+      p=choose_prop(search(q),'PUBCHEM')
       if p is not None and confirm():online_load(p['CID'],p)
     else:
       k=choose('ATOMO',list(ELEM))
@@ -720,39 +741,47 @@ def ejecutar():
       'Origen: '+mol['source']]
     if mol['cid'] is not None:lines.append('CID: '+str(mol['cid']))
     if p.get('family'):lines.append('Familia: '+p['family'])
+    if p.get('_match'):lines.append('Conectividad: estereo no verificada')
     for key,label in (('XLogP','XLogP calc.'),('TPSA','TPSA A2'),('HBondDonorCount','Donantes H'),('HBondAcceptorCount','Aceptores H'),('RotatableBondCount','Enlaces rotables'),('Charge','Carga formal')):
       if key in p:lines.append(label+': '+str(p[key]))
     if p.get('IUPACName'):
       t='IUPAC: '+p['IUPACName']
       lines.extend(t[i:i+41] for i in range(0,len(t),41))
-    if mol['source'].startswith('Modelo'):lines.append('Geometria aproximada')
+    if mol['source'].startswith('Modelo'):lines.append('Modelo aproximado')
     if mol['source']=='PubChem 2D (plano)':lines.append('H implicitos')
     return lines
+  def identify():
+    wifi();screen('Identificando...')
+    p=choose_prop(identify_model(mol),'CONECTIVIDAD (no estereo)')
+    if p is None:return
+    rows=properties('cid/'+str(p['CID']))
+    if not rows:raise ValueError('Sin datos')
+    p=rows[0]
+    if p.get('MolecularFormula')!=formula_mass(mol)[0]:raise ValueError('Formula distinta')
+    if choose('ASOCIAR SIN CAMBIAR 3D?',[str(p.get('Title',p['CID']))[:43],'Cancelar'])!=0:return
+    p['_match']=True;mol['props']=p;mol['cid']=p['CID'];mol['name']=p.get('Title') or str(p['CID']);mol['key']=known_key(p['CID'])
   def related():
-    k=mol['key'];cid=mol['cid']
-    j=choose('RELACIONADAS',['Ejemplos locales','Similares (2D)','Volver'])
+    k=mol['key']
+    j=choose('RELACIONADAS',['Ejemplos locales','Similares (2D)','Contienen estructura','Subestructuras','Volver'])
     if j==0:
       if k is None:raise ValueError('Sin ejemplos')
       z=choose_preset(list(RELATED.get(k,())),'EJEMPLOS')
       if z is not None and confirm():load_new(preset(z))
-    elif j==1:
-      if cid is None:raise ValueError('Busca en PubChem')
-      wifi();screen('Buscando similitud 2D...')
-      p=choose_prop(nearby(cid),'SIMILARES (2D)')
+    elif j in (1,2,3):
+      wifi();screen('Buscando...')
+      p=choose_prop(nearby(mol['cid'],j-1,export_sdf(mol) if mol['cid'] is None else None),'RELACIONADAS')
       if p is not None and confirm():online_load(p['CID'])
   def details():
     while True:
-      j=choose('DATOS',['Propiedades','Actualizar PubChem','Descripcion PubChem','Leyenda','Volver'])
-      if j is None or j==4:return
+      j=choose('DATOS',['Propiedades','Actualizar datos','Descripcion','Leyenda','Identificar','Referencia 3D','Volver'])
+      if j is None or j==6:return
       if j==0:choose(mol['name'][:40],info_lines()+['Volver'])
       elif j==1:
         if mol['cid'] is None:raise ValueError('Sin CID')
-        wifi();screen('Consultando PubChem...')
+        wifi();screen('Consultando...')
         rows=properties('cid/'+str(mol['cid']))
         if rows:
-          fam=mol['props'].get('family')
-          mol['props']=rows[0]
-          if fam:mol['props']['family']=fam
+          mol['props'].update(rows[0])
         choose('PUBCHEM',info_lines()+['Volver'])
       elif j==2:
         if mol['cid'] is None:raise ValueError('Sin CID')
@@ -775,21 +804,25 @@ def ejecutar():
           x,y=touch()
           if 8<=x<312 and 205<=y<237:
             flash('VOLVER',8,205,304,32);break
+      elif j==4:identify()
+      elif j==5:
+        if mol['cid'] is None:identify()
+        if mol['cid'] is not None and confirm():online_load(mol['cid'])
   def choose_atom(indices,title):
-    if not indices:raise ValueError('Sin atomos disponibles')
+    if not indices:raise ValueError('Sin atomos')
     j=choose(title,[mol['atoms'][i][0]+str(i+1) for i in indices])
     return None if j is None else indices[j]
   def order_choice():
     j=choose('ENLACE',['Simple','Doble','Triple'])
     return None if j is None else j+1
   def number(title,default,lo,hi):
-    j=choose(title,['Usar %.2f'%default,'Introducir valor','Cancelar'])
+    j=choose(title,['Usar %.2f'%default,'Otro valor','Cancelar'])
     if j is None or j==2:return None
     if j==0:return default
     v=keyboard(title,False)
     if not v:return None
     v=float(v.replace(',','.'))
-    if not lo<=v<=hi:raise ValueError('Valor fuera de rango')
+    if not lo<=v<=hi:raise ValueError('Fuera de rango')
     return v
   def edited(m,sel=None):
     nonlocal mol,previous,selected,picks,measure_n,note,opt,initial_on
