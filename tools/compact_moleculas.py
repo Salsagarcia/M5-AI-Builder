@@ -14,7 +14,7 @@ for node in ast.walk(tree):
     if isinstance(node,ast.Name) and isinstance(node.ctx,ast.Store):defs.add(node.id)
     if isinstance(node,(ast.Import,ast.ImportFrom)):
         imports.update(a.asname or a.name.split('.')[0] for a in node.names)
-defs-=imports|set(dir(builtins))|set(keyword.kwlist)|{'ejecutar','HttpError','self','forcefield','energy','minimize','preset','parse_sdf','fetch_model','search','nearby','get','formula_mass','attach','move_bond','change_angle','torsion','valence','angle','pos','atom','model','el','norm','sub','clone'}
+defs-=imports|set(dir(builtins))|set(keyword.kwlist)|{'ejecutar','HttpError','self'}
 counts=collections.Counter()
 prev=None
 for t in tokens:
@@ -25,6 +25,13 @@ pool += [a+b for a in string.ascii_letters for b in string.ascii_letters if a+b 
 mapping={}
 for name in sorted(defs,key=lambda k:(-(len(k)-2)*counts[k],k)):
     if len(name)>2 and len(pool[0])<len(name):mapping[name]=pool.pop(0)
+# Pool repeated literal strings as constants, preserving internal keys and UI text.
+literal_counts=collections.Counter(t.string for t in tokens if t.type==tokenize.STRING)
+literals={}
+for literal,count in sorted(literal_counts.items(),key=lambda z:(-(len(z[0])-2)*(z[1]-1),z[0])):
+    name=pool[0]
+    if count*(len(literal)-len(name))>len(name)+len(literal)+2:
+        literals[literal]=pool.pop(0)
 keys={}
 lines=src.splitlines(keepends=True)
 changes=collections.defaultdict(list)
@@ -35,6 +42,7 @@ for t in tokens:
         rep=None
         if t.type==tokenize.COMMENT:rep=''
         elif t.type==tokenize.NAME and t.string in mapping and not (prev and prev.string=='.'):rep=mapping[t.string]
+        elif t.type==tokenize.STRING and t.string in literals:rep=literals[t.string]
         elif t.type==tokenize.STRING and t.string.startswith("'") and t.string.endswith("'") and t.string[1:-1] in keys:rep="'"+keys[t.string[1:-1]]+"'"
         if rep is not None:changes[r-1].append((c,cc,rep))
     if t.type not in (tokenize.NL,tokenize.NEWLINE,tokenize.INDENT,tokenize.DEDENT,tokenize.COMMENT):prev=t
@@ -54,7 +62,7 @@ for t in tokens:
     prev=t
 for i,edits in changes.items():
     for a,b,r in sorted(edits,reverse=True):lines[i]=lines[i][:a]+r+lines[i][b:]
-s='# Moleculas 3D V0.2 - compact signed release; source: sources/m5_moleculas_core2.py\n'+''.join(lines)
+s='# Moleculas V0.3 (sources/)\n'+''.join(n+'='+v+'\n' for v,n in literals.items())+''.join(lines)
 compile(s,'compact','exec')
 (root/'pending/m5_moleculas_core2.py').write_text(s,encoding='utf-8')
 print('Before',len(src),'after',len(s),'saving',len(src)-len(s))
