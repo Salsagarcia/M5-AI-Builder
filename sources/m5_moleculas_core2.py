@@ -1,4 +1,4 @@
-# Moleculas 3D V0.2 - interactive educational molecular editor, Core2.
+# Moleculas 3D V0.3 - interactive educational molecular editor, Core2.
 import M5,time,math,gc,json
 BG=0x101b2c
 WHITE=0xffffff
@@ -7,6 +7,11 @@ GREEN=0x168447
 GOLD=0xffc65b
 CYAN=0x5ed0ed
 PI=math.pi
+atan2=math.atan2
+acos=math.acos
+sqrt=math.sqrt
+cosine=math.cos
+sine=math.sin
 TOP=30
 BOTTOM=190
 CX=160
@@ -35,20 +40,20 @@ def sub(a,b):return tuple(x-y for x,y in zip(a,b))
 def mul(a,k):return tuple(x*k for x in a)
 def dot(a,b):return sum(x*y for x,y in zip(a,b))
 def cross(a,b):return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
-def norm(a):return math.sqrt(dot(a,a))
+def norm(a):return sqrt(dot(a,a))
 def unit(a):
   d=norm(a)
   if d<1e-8:raise ValueError('Vectores coincidentes')
   return mul(a,1/d)
 def clamp(v,a,b):return min(b,max(a,v))
 def angle(a,b,c):
-  return math.acos(clamp(dot(unit(sub(a,b)),unit(sub(c,b))),-1,1))*180/PI
+  return acos(clamp(dot(unit(sub(a,b)),unit(sub(c,b))),-1,1))*180/PI
 def torsion(a,b,c,d):
   axis=unit(sub(c,b))
   u=sub(a,b);v=sub(d,c)
   u=unit(sub(u,mul(axis,dot(u,axis))))
   v=unit(sub(v,mul(axis,dot(v,axis))))
-  return math.atan2(dot(cross(u,v),axis),dot(u,v))*180/PI
+  return atan2(dot(cross(u,v),axis),dot(u,v))*180/PI
 def perpendicular(ref,guide=None):
   if guide is None:guide=(0,0,1) if abs(ref[2])<.9 else (0,1,0)
   v=sub(guide,mul(ref,dot(guide,ref)))
@@ -65,8 +70,7 @@ def neighbors(m,i):
 def bo(o):return 1.5 if o==4 else o
 def valence(m,i):return sum(bo(o) for j,o in neighbors(m,i))
 def room(m,i,o,old=0):
-  s=m['atoms'][i][0];v=el(s)[5]
-  # Neutral ideal editor, no electronic charge or metal valence solver.
+  v=el(m['atoms'][i][0])[5]
   return v>0 and valence(m,i)-bo(old)+bo(o)<=v+.001
 def length_for(s,t,o):
   pair='-'.join(sorted((s,t)))
@@ -97,10 +101,10 @@ def direction(m,i,d,theta=None,phi=None,reference=None):
       guide=sub(pos(m['atoms'][k]),pos(m['atoms'][j]));break
   e1=perpendicular(ref,guide);e2=cross(ref,e1)
   theta=(109.47 if theta is None else theta)*PI/180
-  ct=math.cos(theta);st=math.sin(theta)
+  ct=cosine(theta);st=sine(theta)
   vectors=[unit(sub(pos(m['atoms'][k]),p)) for k,o in ns]
   def make(a):
-    return add(mul(ref,ct),mul(add(mul(e1,math.cos(a)),mul(e2,math.sin(a))),st))
+    return add(mul(ref,ct),mul(add(mul(e1,cosine(a)),mul(e2,sine(a))),st))
   if phi is not None:return make(phi*PI/180)
   best=None;score=-1e9
   for q in range(24):
@@ -139,13 +143,15 @@ def branch(m,a,b):
     i=todo.pop()
     for j,o in neighbors(m,i):
       if (i==b and j==a):continue
-      if j==a:raise ValueError('Enlace en anillo: no ajustable')
+      if j==a:raise ValueError('Enlace en anillo')
       if j not in seen:seen.add(j);todo.append(j)
   return seen
 def move_bond(m,a,b,length):
   group=branch(m,a,b)
   delta=mul(unit(sub(pos(m['atoms'][b]),pos(m['atoms'][a]))),length-norm(sub(pos(m['atoms'][b]),pos(m['atoms'][a]))))
   for j in group:m['atoms'][j]=atom(m['atoms'][j][0],add(pos(m['atoms'][j]),delta))
+def axis_rotate(w,axis,co,si):
+  return add(add(mul(w,co),mul(cross(axis,w),si)),mul(axis,dot(axis,w)*(1-co)))
 def change_angle(m,a,b,c,degrees):
   # b is angle vertex; rotate the branch on c, not the whole molecule.
   group=branch(m,b,c)
@@ -153,10 +159,10 @@ def change_angle(m,a,b,c,degrees):
   axis=cross(u,v)
   axis=unit(axis) if norm(axis)>1e-7 else perpendicular(u)
   da=(degrees-angle(pos(m['atoms'][a]),p,pos(m['atoms'][c])))*PI/180
-  co=math.cos(da);si=math.sin(da)
+  co=cosine(da);si=sine(da)
   for i in group:
     w=sub(pos(m['atoms'][i]),p)
-    z=add(add(mul(w,co),mul(cross(axis,w),si)),mul(axis,dot(axis,w)*(1-co)))
+    z=axis_rotate(w,axis,co,si)
     m['atoms'][i]=atom(m['atoms'][i][0],add(p,z))
 def formula_mass(m):
   count={};mass=0.;unknown=False
@@ -169,50 +175,42 @@ def formula_mass(m):
 
 # Original, idealized educational models; no reaction recipes or computed energetics.
 PRESETS=(
-('Metano','methane',297,'Alcano'),
-('Etano','ethane',6324,'Alcano'),
-('Propano','propane',6334,'Alcano'),
-('Eteno','ethylene',6325,'Alqueno'),
-('Etino','acetylene',6326,'Alquino'),
-('Metanol','methanol',887,'Alcohol'),
-('Etanol','ethanol',702,'Alcohol'),
-('2-Propanol','isopropanol',3776,'Alcohol'),
-('Dimetil eter','dimethyl ether',8254,'Eter'),
-('Metanal','formaldehyde',712,'Aldehido'),
-('Etanal','acetaldehyde',177,'Aldehido'),
-('Acetona','acetone',180,'Cetona'),
-('Acido acetico','acetic acid',176,'Acido carboxilico'),
-('Acetato de etilo','ethyl acetate',8857,'Ester'),
-('Benceno','benzene',241,'Aromatico'),
-('Tolueno','toluene',1140,'Aromatico'),
-('Fenol','phenol',996,'Fenol'),
-('Anilina','aniline',6115,'Amina aromatica'),
-('Ciclohexano','cyclohexane',8078,'Cicloalcano'))
+('Metano',297,'Alcano'),
+('Etano',6324,'Alcano'),
+('Propano',6334,'Alcano'),
+('Eteno',6325,'Alqueno'),
+('Etino',6326,'Alquino'),
+('Metanol',887,'Alcohol'),
+('Etanol',702,'Alcohol'),
+('2-Propanol',3776,'Alcohol'),
+('Dimetil eter',8254,'Eter'),
+('Metanal',712,'Aldehido'),
+('Etanal',177,'Aldehido'),
+('Acetona',180,'Cetona'),
+('Acido acetico',176,'Acido carboxilico'),
+('Acetato de etilo',8857,'Ester'),
+('Benceno',241,'Aromatico'),
+('Tolueno',1140,'Aromatico'),
+('Fenol',996,'Fenol'),
+('Anilina',6115,'Amina aromatica'),
+('Ciclohexano',8078,'Cicloalcano'))
 RELATED={
 0:(1,5),1:(0,2,3,6),2:(1,7,11),3:(1,4,6),4:(3,),
 5:(6,8,9),6:(5,7,10,12,13,8),7:(6,11),8:(5,6),
 9:(5,10),10:(6,12,9),11:(7,10),12:(10,13,6),13:(12,6),
 14:(15,16,17,18),15:(14,16,17),16:(14,15,17),17:(14,16),18:(14,)}
 def preset(k):
-  name,english,cid,family=PRESETS[k]
+  name,cid,family=PRESETS[k]
   m=model(name,[atom('C',(0.,0.,0.))],[],cid,'Modelo ideal',{'family':family},k)
-  if k==1:attach(m,0,'C')
-  elif k==2:attach(m,0,'C');attach(m,1,'C')
-  elif k==3:attach(m,0,'C',2)
-  elif k==4:attach(m,0,'C',3)
-  elif k==5:attach(m,0,'O')
-  elif k==6:attach(m,0,'C');attach(m,1,'O')
-  elif k==7:attach(m,0,'C');attach(m,0,'C');attach(m,0,'O')
-  elif k==8:attach(m,0,'O');attach(m,1,'C')
-  elif k==9:attach(m,0,'O',2)
-  elif k==10:attach(m,0,'O',2);attach(m,0,'C')
-  elif k==11:attach(m,0,'O',2);attach(m,0,'C');attach(m,0,'C')
-  elif k==12:attach(m,0,'O',2);attach(m,0,'O');attach(m,0,'C')
-  elif k==13:attach(m,0,'O',2);attach(m,0,'O');attach(m,0,'C');attach(m,2,'C');attach(m,4,'C')
-  elif k>=14:
+  if k<14:
+    # Each triplet is anchor, element, bond order (library atoms C/O only).
+    specs=('', '0C1','0C11C1','0C2','0C3','0O1','0C11O1','0C10C10O1','0O11C1','0O2','0O20C1','0O20C10C1','0O20O10C1','0O20O10C12C14C1')
+    spec=specs[k]
+    for i in range(0,len(spec),3):attach(m,int(spec[i]),spec[i+1],int(spec[i+2]))
+  else:
     aromatic=k!=18
-    radius=1.397 if aromatic else math.sqrt(1.54**2-.5**2)
-    m['atoms']=[atom('C',(radius*math.cos(j*PI/3),radius*math.sin(j*PI/3),0. if aromatic else .25*(-1)**j)) for j in range(6)]
+    radius=1.397 if aromatic else sqrt(1.54**2-.5**2)
+    m['atoms']=[atom('C',(radius*cosine(j*PI/3),radius*sine(j*PI/3),0. if aromatic else .25*(-1)**j)) for j in range(6)]
     m['bonds']=[(j,(j+1)%6,4 if aromatic else 1) for j in range(6)]
     if k in (15,16,17):attach(m,0,('C','O','N')[k-15],theta=120)
   complete_h(m)
@@ -241,7 +239,7 @@ def get(path,limit=12000,sdf=False):
         found=chunk.find(b'\nM  END')
         end=len(data)-len(tail)+found+7
       data.extend(part)
-      if len(data)>limit:raise ValueError('Respuesta demasiado grande')
+      if len(data)>limit:raise ValueError('Respuesta grande')
       if sdf and found>=0:return bytes(data[:end]).decode('utf-8')
     if sdf:return bytes(data).decode('utf-8')
     return json.loads(bytes(data).decode('utf-8'))
@@ -275,7 +273,7 @@ def parse_sdf(text):
   return atoms,bonds
 def known_key(cid):
   for k,p in enumerate(PRESETS):
-    if p[2]==cid:return k
+    if p[1]==cid:return k
   return None
 def fetch_model(cid,props=None):
   cid=int(cid)
@@ -300,7 +298,7 @@ def search(q):
   q=q.strip()
   if not q:raise ValueError('Nombre vacio')
   if q.isdigit():return properties('cid/'+q)
-  for name,en,cid,family in PRESETS:
+  for name,cid,family in PRESETS:
     if q.lower()==name.lower():return properties('cid/'+str(cid))
   return properties('name/'+encode(q))
 
@@ -309,18 +307,18 @@ def qmul(a,b):
   return (w*v-x*i-y*j-z*k,w*i+x*v+y*k-z*j,
       w*j-x*k+y*v+z*i,w*k+x*j-y*i+z*v)
 def qunit(q):
-  f=1/math.sqrt(sum(v*v for v in q))
+  f=1/sqrt(sum(v*v for v in q))
   return tuple(v*f for v in q)
 def initial_view():
   # Match the previous yaw=.5, pitch=.3 projected orientation.
   a=(-PI/2-.3)/2
-  return qmul((math.cos(a),math.sin(a),0,0),
-        (math.cos(.25),0,0,math.sin(.25)))
+  return qmul((cosine(a),sine(a),0,0),
+        (cosine(.25),0,0,sine(.25)))
 def trackball(x,y,radius):
   u=(x-CX)/radius; v=(CY-y)/radius; d=u*u+v*v
   # Spherical centre, smooth hyperbolic continuation near/outside the rim.
-  w=math.sqrt(1-d) if d<=.5 else .5/math.sqrt(d)
-  f=1/math.sqrt(d+w*w)
+  w=sqrt(1-d) if d<=.5 else .5/sqrt(d)
+  f=1/sqrt(d+w*w)
   return u*f,v*f,w*f
 def rotate_drag(q,a,b):
   x,y,z=a; i,j,k=b
@@ -338,8 +336,8 @@ def rotation_matrix(q):
 # Constants are relative model units; no partial charges, attraction, or calibrated MMFF.
 def forcefield(m):
   n=len(m['atoms'])
-  if n<2 or n>40:raise ValueError('Optimizacion: 2 a 40 atomos')
-  if any(a[0] not in ELEMENTS for a in m['atoms']) or m['props'].get('Charge',0) not in (0,'0',None):raise ValueError('Solo elementos y valencias neutras')
+  if n<2 or n>40:raise ValueError('De 2 a 40 atomos')
+  if any(a[0] not in ELEMENTS for a in m['atoms']) or m['props'].get('Charge',0) not in (0,'0',None):raise ValueError('Solo neutros admitidos')
   adj=[neighbors(m,i) for i in range(n)]
   bonds=[];angles=[];twists=[];skip=set()
   for a,b,o in m['bonds']:
@@ -352,7 +350,7 @@ def forcefield(m):
         if o==1 and all(v==1 for i,v in adj[a]+adj[b]):twists.append((aa[0],a,b,bb[0],3,1.))
         elif o in (2,4):twists.append((aa[0],a,b,bb[0],2,-1.))
   for j,ns in enumerate(adj):
-    ca=math.cos(ideal_angle(m,j,1)*PI/180)
+    ca=cosine(ideal_angle(m,j,1)*PI/180)
     for k in range(len(ns)):
       for l in range(k):
         a=ns[k][0];b=ns[l][0]
@@ -370,7 +368,7 @@ def energy(x,ff,gradient=True):
   def spring(a,b,target,k,repel=False):
     v=sub(at(a),at(b));d=norm(v);dr=d-target
     if repel and dr>=0:return 0.
-    if d<1e-8:raise ValueError('Atomos coincidentes')
+    if d<1e-8:raise ValueError('Atomos coinciden')
     if gradient:
       f=mul(v,k*dr/d);accum(a,f);accum(b,mul(f,-1))
     return .5*k*dr*dr
@@ -385,7 +383,7 @@ def energy(x,ff,gradient=True):
       accum(a,ga);accum(b,gb);accum(j,mul(add(ga,gb),-1))
   def tw(t):
     a,b,c,d,order,sign=t
-    try:return 1.5*(1+sign*math.cos(order*torsion(at(a),at(b),at(c),at(d))*PI/180))
+    try:return 1.5*(1+sign*cosine(order*torsion(at(a),at(b),at(c),at(d))*PI/180))
     except ValueError:return 0.
   for t in twists:
     E+=tw(t)
@@ -400,42 +398,150 @@ def energy(x,ff,gradient=True):
       if (a,b) not in skip:E+=spring(a,b,radii[a]+radii[b],18.,True)
   return E,g
 
-def minimize(m,locked,callback=None,limit=120,budget=12000):
-  ff=forcefield(m);x=[v for a in m['atoms'] for v in pos(a)]
-  free=[i for i in range(len(x)) if i//3 not in locked]
-  if not free:raise ValueError('Todos los atomos bloqueados')
-  start=time.ticks_ms();E,g=energy(x,ff);hist=[E];step=.008;result='Limite iteraciones';rms=0.
-  # Break exactly planar symmetry only when the trial lowers model energy.
+# Local nonlinear conjugate gradient (Polak-Ribiere+, restarted on bad directions).
+# callback(x,history,RMS,iterations) can pause/resume or ask to stop.
+def relax(x,ff,locked,callback=None,limit=0,budget=0,tol=.02):
+  x=x[:];free=[i for i in range(len(x)) if i//3 not in locked]
+  if not free:raise ValueError('Todos bloqueados')
+  start=time.ticks_ms();E,g=energy(x,ff);hist=[(0,E)];stride=1;step=.008;prev=None;direction=None;it=0;de=0.
+  # Small out-of-plane trial for exact planar stationary configurations.
   if max(x[2::3])-min(x[2::3])<1e-6 and len(x)>6:
     trial=x[:]
     for i in free:
-      if i%3==2:trial[i]+=.02*math.sin(i*1.7)
+      if i%3==2:trial[i]+=.02*sine(i*1.7)
     en,_=energy(trial,ff,False)
-    if en<E:x=trial;E,g=energy(x,ff);hist.append(E)
-  for it in range(limit+1):
+    if en<E:x=trial;E,g=energy(x,ff)
+  while True:
     for i in locked:
-      for j in range(3):g[i*3+j]=0.
-    sq=sum(g[i]*g[i] for i in free);rms=math.sqrt(sq/len(free))
-    if callback and callback(x,hist,rms):result='Detenido';break
-    if rms<.045:result='Convergencia local';break
-    if it==limit:break
-    if time.ticks_diff(time.ticks_ms(),start)>=budget:result='Limite tiempo';break
-    alpha=min(step,.06/max(1e-8,max(abs(g[i]) for i in free)));accepted=False
-    for _ in range(9):
-      trial=[v-alpha*d for v,d in zip(x,g)]
-      try:en,_=energy(trial,ff,False)
-      except ValueError:en=1e30
-      if en<=E-.0001*alpha*sq:
-        accepted=True;break
-      alpha*=.5
-      if time.ticks_diff(time.ticks_ms(),start)>=budget:break
+      g[3*i:3*i+3]=[0.,0.,0.]
+    sq=sum(g[i]*g[i] for i in free);rms=sqrt(sq/len(free))
+    peak=max(abs(g[i]) for i in free)
+    if callback and callback(x,hist,rms,it,E,de):result='Detenido';break
+    if rms<=tol and peak<=3*tol:result='Convergencia local';break
+    if limit and it>=limit:result='Limite pasos';break
+    if budget and time.ticks_diff(time.ticks_ms(),start)>=budget:result='Limite tiempo';break
+    beta=0.
+    if prev is not None and it%len(free):
+      beta=max(0.,min(5.,sum(g[i]*(g[i]-prev[i]) for i in free)/max(1e-20,sum(prev[i]*prev[i] for i in free))))
+    direction=[-v+beta*d for v,d in zip(g,direction)] if beta else [-v for v in g]
+    accepted=False
+    for attempt in range(2):
+      descent=sum(g[i]*direction[i] for i in free)
+      if attempt or descent>=-.05*sq:direction=[-v for v in g];descent=-sq
+      alpha=min(step,.06/max(1e-12,max(abs(direction[i]) for i in free)))
+      for _ in range(16):
+        trial=[v+alpha*d for v,d in zip(x,direction)]
+        try:en,_=energy(trial,ff,False)
+        except ValueError:en=1e30
+        if en<=E+.0001*alpha*descent and en<E:accepted=True;break
+        alpha*=.5
+      if accepted:break
+      step=.004
     if not accepted:result='Sin descenso';break
-    x=trial;E,g=energy(x,ff);hist.append(E);step=min(.025,alpha*1.35)
+    prev=g;x=trial;de=E-en;E,g=energy(x,ff);it+=1;step=min(.04,alpha*1.5)
+    if it%stride==0:hist.append((it,E))
+    if len(hist)>120:hist=hist[::2];stride*=2
+  if hist[-1][0]!=it or hist[-1][1]!=E:hist.append((it,E))
   return x,hist,rms,result
+
+def minimize(m,locked,callback=None,limit=0,budget=0,tol=.02):
+  return relax([v for a in m['atoms'] for v in pos(a)],forcefield(m),locked,callback,limit,budget,tol)
+
+# Rotor genes rotate a connected branch around an acyclic single bond.
+# Skip bonds in rings, terminal hydrogens, amide-like C-N, and locked branches.
+def rotors(m,locked):
+  out=[]
+  for a,b,o in m['bonds']:
+    if o!=1 or 'H' in (m['atoms'][a][0],m['atoms'][b][0]):continue
+    sa,sb=m['atoms'][a][0],m['atoms'][b][0]
+    if {sa,sb}=={'C','N'} and any(v==2 and m['atoms'][i][0]=='O' for i,v in neighbors(m,a if sa=='C' else b)):continue
+    # Both sides need at least one substituent off the rotation axis.
+    if len(neighbors(m,a))<2 or len(neighbors(m,b))<2:continue
+    try:group=branch(m,a,b)
+    except ValueError:continue
+    group=group-{b}
+    if group&locked:
+      group=branch(m,b,a)-{a};a,b=b,a
+    if group&locked or not group:continue
+    out.append((a,b,tuple(sorted(group))))
+  return out
+
+def conformer(x,rot,genes):
+  x=x[:]
+  for (a,b,group),gene in zip(rot,genes):
+    if not gene:continue
+    p=tuple(x[3*a:3*a+3]);axis=unit(sub(tuple(x[3*b:3*b+3]),p));co=cosine(gene*PI/6);si=sine(gene*PI/6)
+    for i in group:
+      w=sub(tuple(x[3*i:3*i+3]),p)
+      x[3*i:3*i+3]=add(p,axis_rotate(w,axis,co,si))
+  return x
+
+def global_search(m,locked,callback=None,popsize=12,generations=8,mutation=.25,tol=.02):
+  import random
+  if popsize<4 or popsize>24 or not 1<=generations<=100:raise ValueError('AG invalido')
+  ff=forcefield(m);base=[v for a in m['atoms'] for v in pos(a)];rot=rotors(m,locked);n=len(rot)
+  if not n:raise ValueError('Sin enlaces rotables libres')
+  best=base[:];bestE,g=energy(base,ff);free=[v for i,v in enumerate(g) if i//3 not in locked];hist=[(0,bestE,bestE)];rms=sqrt(sum(v*v for v in free)/len(free));stopped=False;evals=0
+  def rand(k):return int(random.random()*k)
+  def genotype():return tuple(rand(12) for _ in rot)
+  def notify(x,h,r,i,e,de):
+    return callback and callback(best,hist,rms,evals,bestE,0.)
+  size=min(popsize,12**min(n,2));pop=[(0,)*n]
+  while len(pop)<size:
+    gene=genotype()
+    if gene not in pop:pop.append(gene)
+  for gen in range(1,generations+1):
+    ranks=[]
+    for gene in pop:
+      # Preserve elite genotype and recompute from one reference, with bounded local work.
+      try:
+        x,h,r,res=relax(conformer(base,rot,gene),ff,locked,notify,limit=50,tol=max(.08,tol))
+        e=h[-1][1];evals+=1
+      except ValueError:continue
+      if e<bestE:bestE=e;best=x;rms=r
+      if res=='Detenido':stopped=True;break
+      ranks.append((e,gene))
+    if ranks or stopped:hist.append((gen,bestE,sum(e for e,g in ranks)/len(ranks) if ranks else None))
+    if stopped:break
+    if not ranks:raise ValueError('Sin conformaciones')
+    if n==1 and size==12:break
+    ranks.sort();elite=ranks[:max(1,len(ranks)//3)]
+    def parent():
+      return min(ranks[rand(len(ranks))],ranks[rand(len(ranks))])[1]
+    pop=[g for e,g in elite]
+    for _ in range(size*20):
+      if len(pop)>=size:break
+      a=parent();b=parent()
+      g=tuple(((a[i] if rand(2) else b[i])+1+rand(11))%12 if random.random()<mutation else (a[i] if rand(2) else b[i]) for i in range(n))
+      if g not in pop:pop.append(g)
+    while len(pop)<size:
+      g=genotype()
+      if g not in pop:pop.append(g)
+    if callback and callback(best,hist,rms,evals,bestE,0.):stopped=True;break
+  if stopped:return best,hist,rms,'AG detenido'
+  # Always refine the lowest-energy geometry found, with the selected tolerance.
+  def refine(x,h,r,i,e,de):
+    return callback and callback(x,hist,r,evals,e,de)
+  x,h,rms,res=relax(best,ff,locked,refine,tol=tol)
+  hist.append((hist[-1][0]+1,h[-1][1],None))
+  return x,hist,rms,'AG: '+res
 
 def ejecutar():
   import wifi_v15 as ui
   lcd=M5.Lcd
+  choose=ui.choose
+  button=ui.button
+  touch=ui.touch
+  flash=ui.flash_button
+  keyboard=ui.keyboard
+  screen=ui.screen
+  fill=lcd.fillScreen
+  line=lcd.drawLine
+  circle=lcd.fillCircle
+  rect=lcd.fillRect
+  ticks=time.ticks_ms
+  diff=time.ticks_diff
+  sleep=time.sleep_ms
   mol=preset(6)
   previous=None;locked=set();opt=None;initial_on=False
   orientation=initial_view();zoom=1.
@@ -484,7 +590,7 @@ def ejecutar():
         projected.append(None);continue
       x,y,z=sub(pos(a),origin)
       u=r[0]*x+r[1]*y+r[2]*z;v=r[3]*x+r[4]*y+r[5]*z;d=r[6]*x+r[7]*y+r[8]*z
-      rad=max(3,min(18,int(el(a[0])[2]*math.sqrt(zoom))))
+      rad=max(3,min(18,int(el(a[0])[2]*sqrt(zoom))))
       p=(int(CX+scale*u),int(cy-scale*v),d,rad)
       projected.append((p[0],p[1]+yoff,d,rad));layers.append((d,1,i))
     for j,(a,b,o) in enumerate(mol['bonds']):
@@ -494,7 +600,7 @@ def ejecutar():
     for depth,kind,i in layers:
       if kind==0:
         a,b,o=mol['bonds'][i];x,y,_,ra=projected[a];xx,yy,_,rb=projected[b];y-=yoff;yy-=yoff
-        dx=xx-x;dy=yy-y;d=math.sqrt(dx*dx+dy*dy)
+        dx=xx-x;dy=yy-y;d=sqrt(dx*dx+dy*dy)
         if d<1:continue
         ux=-dy/d;uy=dx/d
         shifts=(0,) if o==1 else (-2,2) if o in (2,4) else (-4,0,4)
@@ -547,19 +653,19 @@ def ejecutar():
       finally:end()
     else:paint(lcd,0,draw_labels)
   def status():
-    lcd.fillRect(0,BOTTOM,320,14,BG)
+    rect(0,BOTTOM,320,14,BG)
     if note:msg=note
     elif measure_n:msg='Medir: %d/%d atomos'%(len(picks),measure_n)
     elif selected is not None:
       a=mol['atoms'][selected];msg='%s%d | enlaces %g | %s'%(a[0],selected+1,valence(mol,selected),'Bloqueado' if selected in locked else 'toca Editar')
-    else:msg='Arrastra: gira | toque: selecciona'
+    else:msg='Arrastra: gira | toca: elige'
     txt(msg[:48],5,192,GOLD if note or measure_n else MUTED)
   def draw():
-    lcd.fillScreen(BG)
+    fill(BG)
     txt(mol['name'][:31],5,4,WHITE)
     f=mol['props'].get('MolecularFormula') or formula_mass(mol)[0]
     txt(('%s | %s'%(f,mol['source']))[:48],5,17,MUTED)
-    for i,s in enumerate(buttons):ui.button(s,i*53+1,205,51,32)
+    for i,s in enumerate(buttons):button(s,i*53+1,205,51,32)
     render();status()
   def error(e):
     msg=str(e)
@@ -568,89 +674,89 @@ def ejecutar():
       msg='PubChem HTTP '+str(code)
       if code==404:msg='Sin coincidencia o estructura'
       elif code in (429,503):msg='PubChem ocupado; reintentar'
-    ui.choose('Aviso',[msg[:43],'Volver'])
+    choose('Aviso',[msg[:43],'Volver'])
   def wifi():
-    if not ui.wlan().isconnected():raise ValueError('Conecta WiFi en Builder')
+    if not ui.wlan().isconnected():raise ValueError('Conecta WiFi')
   def confirm():
     if mol['source'] in ('Modelo editado','Modelo relajado','Modelo inicial'):
-      return ui.choose('Descartar modelo editado?',['Cancelar','Continuar'])==1
+      return choose('Descartar modelo?',['Cancelar','Continuar'])==1
     return True
   def load_new(m):
     nonlocal mol,previous,opt,initial_on
     mol=m;previous=None;locked.clear();opt=None;initial_on=False;reset_view()
   def online_load(cid,props=None):
-    wifi();ui.screen('Descargando estructura...')
+    wifi();screen('Descargando...')
     load_new(fetch_model(cid,props))
   def choose_prop(rows,title):
     if not rows:raise ValueError('Sin resultados')
-    j=ui.choose(title,[(str(p.get('Title') or 'CID '+str(p['CID']))+' '+str(p.get('MolecularFormula','')))[:43] for p in rows])
+    j=choose(title,[(str(p.get('Title') or 'CID '+str(p['CID']))+' '+str(p.get('MolecularFormula','')))[:43] for p in rows])
     if j is not None:return rows[j]
     return None
   def choose_preset(items,title):
-    j=ui.choose(title,[PRESETS[i][0]+' | '+PRESETS[i][3] for i in items])
+    j=choose(title,[PRESETS[i][0]+' | '+PRESETS[i][2] for i in items])
     return None if j is None else items[j]
   def open_menu():
-    j=ui.choose('ABRIR MOLECULA',['Biblioteca sin Internet','Buscar en PubChem','Nueva desde un atomo','Volver'])
+    j=choose('ABRIR',['Biblioteca local','Buscar en PubChem','Nueva','Volver'])
     if j is None or j==3:return
     if j==0:
       k=choose_preset(list(range(len(PRESETS))),'BIBLIOTECA')
       if k is not None and confirm():load_new(preset(k))
     elif j==1:
-      q=ui.keyboard('Nombre ingles o CID',False)
+      q=keyboard('Nombre/CID',False)
       if not q:return
-      wifi();ui.screen('Buscando en PubChem...')
+      wifi();screen('Buscando...')
       p=choose_prop(search(q),'RESULTADOS PUBCHEM')
       if p is not None and confirm():online_load(p['CID'],p)
     else:
-      k=ui.choose('PRIMER ATOMO',list(ELEM))
+      k=choose('ATOMO',list(ELEM))
       if k is not None and confirm():
         load_new(model('Mi molecula',[atom(ELEM[k],(0.,0.,0.))],[],source='Modelo editado'))
   def info_lines():
     f,mass=formula_mass(mol);p=mol['props']
     lines=['Formula: '+str(p.get('MolecularFormula',f)),
-      'Masa molar: '+str(p.get('MolecularWeight','%.3f'%mass if mass is not None else '?'))+' g/mol',
-      'Atomos dibujados: %d'%len(mol['atoms']),
+      'Masa: '+str(p.get('MolecularWeight','%.3f'%mass if mass is not None else '?'))+' g/mol',
+      'Atomos: %d'%len(mol['atoms']),
       'Enlaces: %d'%len(mol['bonds']),
       'Origen: '+mol['source']]
-    if mol['cid'] is not None:lines.append('PubChem CID: '+str(mol['cid']))
+    if mol['cid'] is not None:lines.append('CID: '+str(mol['cid']))
     if p.get('family'):lines.append('Familia: '+p['family'])
     for key,label in (('XLogP','XLogP calc.'),('TPSA','TPSA A2'),('HBondDonorCount','Donantes H'),('HBondAcceptorCount','Aceptores H'),('RotatableBondCount','Enlaces rotables'),('Charge','Carga formal')):
       if key in p:lines.append(label+': '+str(p[key]))
     if p.get('IUPACName'):
       t='IUPAC: '+p['IUPACName']
       lines.extend(t[i:i+41] for i in range(0,len(t),41))
-    if mol['source'].startswith('Modelo'):lines.append('Geometria ideal, no optimizada')
-    if mol['source']=='PubChem 2D (plano)':lines.append('H pueden estar implicitos')
+    if mol['source'].startswith('Modelo'):lines.append('Geometria aproximada')
+    if mol['source']=='PubChem 2D (plano)':lines.append('H implicitos')
     return lines
   def related():
     k=mol['key'];cid=mol['cid']
-    j=ui.choose('MOLECULAS RELACIONADAS',['Ejemplos de familias (local)','Similares PubChem (2D)','Volver'])
+    j=choose('RELACIONADAS',['Ejemplos locales','Similares (2D)','Volver'])
     if j==0:
-      if k is None:raise ValueError('No hay ejemplos de este modelo')
-      z=choose_preset(list(RELATED.get(k,())),'EJEMPLOS ESTRUCTURALES')
+      if k is None:raise ValueError('Sin ejemplos')
+      z=choose_preset(list(RELATED.get(k,())),'EJEMPLOS')
       if z is not None and confirm():load_new(preset(z))
     elif j==1:
-      if cid is None:raise ValueError('Busca primero un compuesto PubChem')
-      wifi();ui.screen('Buscando similitud 2D...')
-      p=choose_prop(nearby(cid),'SIMILARES (no reacciones)')
+      if cid is None:raise ValueError('Busca en PubChem')
+      wifi();screen('Buscando similitud 2D...')
+      p=choose_prop(nearby(cid),'SIMILARES (2D)')
       if p is not None and confirm():online_load(p['CID'])
   def details():
     while True:
-      j=ui.choose('DATOS MOLECULARES',['Ver propiedades','Actualizar datos PubChem','Ver descripcion PubChem','Leyenda elementos','Volver'])
+      j=choose('DATOS',['Propiedades','Actualizar PubChem','Descripcion PubChem','Leyenda','Volver'])
       if j is None or j==4:return
-      if j==0:ui.choose(mol['name'][:40],info_lines()+['Volver'])
+      if j==0:choose(mol['name'][:40],info_lines()+['Volver'])
       elif j==1:
-        if mol['cid'] is None:raise ValueError('Modelo editado sin CID')
-        wifi();ui.screen('Consultando PubChem...')
+        if mol['cid'] is None:raise ValueError('Sin CID')
+        wifi();screen('Consultando PubChem...')
         rows=properties('cid/'+str(mol['cid']))
         if rows:
           fam=mol['props'].get('family')
           mol['props']=rows[0]
           if fam:mol['props']['family']=fam
-        ui.choose('PUBCHEM',info_lines()+['Volver'])
+        choose('PUBCHEM',info_lines()+['Volver'])
       elif j==2:
-        if mol['cid'] is None:raise ValueError('Modelo editado sin CID')
-        wifi();ui.screen('Consultando descripcion...')
+        if mol['cid'] is None:raise ValueError('Sin CID')
+        wifi();screen('Descripcion...')
         data=get('cid/'+str(mol['cid'])+'/description/JSON',18000)
         lines=[]
         for p in data['InformationList']['Information']:
@@ -658,29 +764,29 @@ def ejecutar():
             t=p['Description'][:700]
             lines.extend(t[i:i+41] for i in range(0,len(t),41))
             break
-        ui.choose('PUBCHEM (texto original)',(lines or ['Sin descripcion'])+['Volver'])
+        choose('PUBCHEM',(lines or ['Sin descripcion'])+['Volver'])
       elif j==3:
-        ui.screen('COLORES DE LOS ELEMENTOS')
+        screen('ELEMENTOS')
         for i,s in enumerate(ELEM):
           x=8+(i%3)*104;y=33+(i//3)*37
-          lcd.fillCircle(x+12,y+10,9,el(s)[0]);txt(s,x+29,y+6)
-        ui.button('VOLVER',8,205,304,32)
+          circle(x+12,y+10,9,el(s)[0]);txt(s,x+29,y+6)
+        button('VOLVER',8,205,304,32)
         while True:
-          x,y=ui.touch()
+          x,y=touch()
           if 8<=x<312 and 205<=y<237:
-            ui.flash_button('VOLVER',8,205,304,32);break
+            flash('VOLVER',8,205,304,32);break
   def choose_atom(indices,title):
     if not indices:raise ValueError('Sin atomos disponibles')
-    j=ui.choose(title,[mol['atoms'][i][0]+str(i+1) for i in indices])
+    j=choose(title,[mol['atoms'][i][0]+str(i+1) for i in indices])
     return None if j is None else indices[j]
   def order_choice():
-    j=ui.choose('ORDEN DE ENLACE',['Simple','Doble','Triple'])
+    j=choose('ENLACE',['Simple','Doble','Triple'])
     return None if j is None else j+1
   def number(title,default,lo,hi):
-    j=ui.choose(title,['Usar %.2f'%default,'Introducir valor','Cancelar'])
+    j=choose(title,['Usar %.2f'%default,'Introducir valor','Cancelar'])
     if j is None or j==2:return None
     if j==0:return default
-    v=ui.keyboard(title,False)
+    v=keyboard(title,False)
     if not v:return None
     v=float(v.replace(',','.'))
     if not lo<=v<=hi:raise ValueError('Valor fuera de rango')
@@ -694,7 +800,7 @@ def ejecutar():
     frame()
   def edit_menu():
     nonlocal mol,previous,selected,measure_n,picks,note,opt,initial_on
-    j=ui.choose('EDITAR MODELO',['Anadir atomo enlazado','Cambiar elemento','Completar hidrogenos','Borrar atomo terminal','Crear enlace','Cambiar orden enlace','Ajustar longitud (A)','Ajustar angulo (deg)','Deshacer','Volver'])
+    j=choose('EDITAR',['Anadir atomo','Elemento','Completar H','Borrar terminal','Crear enlace','Orden enlace','Longitud (A)','Angulo (deg)','Deshacer','Volver'])
     if j is None or j==9:return
     if j==8:
       if previous is None:raise ValueError('Nada para deshacer')
@@ -703,46 +809,46 @@ def ejecutar():
       m=clone(mol);complete_h(m)
       edited(m,selected);return
     i=selected
-    if i is None:i=choose_atom(list(range(len(mol['atoms']))),'ATOMO DE REFERENCIA')
+    if i is None:i=choose_atom(list(range(len(mol['atoms']))),'REFERENCIA')
     if i is None:return
     m=clone(mol)
     ns=neighbors(mol,i)
     if j==0:
-      k=ui.choose('NUEVO ELEMENTO',list(ELEM))
+      k=choose('ELEMENTO',list(ELEM))
       if k is None:return
       s=ELEM[k];o=order_choice()
       if o is None:return
-      if not room(m,i,o) or el(s)[5]<o:raise ValueError('Valencia excedida: borra un H')
-      t=ui.choose('GEOMETRIA',['Ideal aproximada','Personalizar'])
+      if not room(m,i,o) or el(s)[5]<o:raise ValueError('Valencia: borra un H')
+      t=choose('GEOMETRIA',['Ideal','Personalizar'])
       if t is None:return
       d=length_for(m['atoms'][i][0],s,o);theta=ideal_angle(m,i,o);phi=None;ref=None
       if t==1:
         d=number('LONGITUD A',d,.5,4.)
         if d is None:return
         if ns:
-          ref=choose_atom([k for k,o in ns],'REFERENCIA ANGULAR')
+          ref=choose_atom([k for k,o in ns],'REFERENCIA')
           if ref is None:return
           theta=number('ANGULO GRADOS',theta,1.,180.)
           if theta is None:return
-          q=ui.choose('AZIMUT LOCAL',['Automatico','0','60','90','120','180','240','300'])
+          q=choose('AZIMUT',['Automatico','0','60','90','120','180','240','300'])
           if q is None:return
           if q:phi=(0,60,90,120,180,240,300)[q-1]
       k=attach(m,i,s,o,d,theta,phi,ref)
       edited(m,k)
     elif j==1:
-      k=ui.choose('SUSTITUIR ELEMENTO',list(ELEM))
+      k=choose('ELEMENTO',list(ELEM))
       if k is None:return
       s=ELEM[k]
       if valence(m,i)>el(s)[5]:raise ValueError('Valencia excedida')
       m['atoms'][i]=atom(s,pos(m['atoms'][i]));edited(m,i)
     elif j==3:
-      if len(ns)>1:raise ValueError('Solo atomos terminales')
-      if len(m['atoms'])==1:raise ValueError('Debe quedar un atomo')
+      if len(ns)>1:raise ValueError('Solo terminales')
+      if len(m['atoms'])==1:raise ValueError('Minimo un atomo')
       m['atoms'].pop(i)
       m['bonds']=[(a-(a>i),b-(b>i),o) for a,b,o in m['bonds'] if i!=a and i!=b]
       edited(m,None)
     elif j==4:
-      other=choose_atom([k for k in range(len(m['atoms'])) if k!=i and k not in [v for v,o in ns]],'SEGUNDO ATOMO')
+      other=choose_atom([k for k in range(len(m['atoms'])) if k!=i and k not in [v for v,o in ns]],'ATOMO 2')
       if other is None:return
       o=order_choice()
       if o is None:return
@@ -750,7 +856,7 @@ def ejecutar():
       if len(m['bonds'])>=MAX_BONDS:raise ValueError('Limite enlaces')
       m['bonds'].append((i,other,o));edited(m,i)
     elif j in (5,6):
-      other=choose_atom([v for v,o in ns],'ATOMO ENLAZADO')
+      other=choose_atom([v for v,o in ns],'ENLAZADO')
       if other is None:return
       if j==5:
         o=order_choice()
@@ -766,9 +872,9 @@ def ejecutar():
         move_bond(m,i,other,v)
       edited(m,i)
     elif j==7:
-      a=choose_atom([v for v,o in ns],'PRIMER EXTREMO')
+      a=choose_atom([v for v,o in ns],'EXTREMO 1')
       if a is None:return
-      c=choose_atom([v for v,o in ns if v!=a],'EXTREMO A GIRAR')
+      c=choose_atom([v for v,o in ns if v!=a],'EXTREMO 2')
       if c is None:return
       d=angle(pos(m['atoms'][a]),pos(m['atoms'][i]),pos(m['atoms'][c]))
       v=number('ANGULO GRADOS',d,1.,180.)
@@ -776,7 +882,7 @@ def ejecutar():
       change_angle(m,a,i,c,v);edited(m,i)
   def measure_menu():
     nonlocal measure_n,picks,note
-    j=ui.choose('MEDIR: TOCA ATOMOS',['Distancia (2)','Angulo (3)','Diedro (4)','Terminar medicion'])
+    j=choose('MEDIR ATOMOS',['Distancia (2)','Angulo (3)','Diedro (4)','Terminar'])
     if j is None:return
     measure_n=(2,3,4,0)[j];picks=[];note=''
   def tap(x,y):
@@ -804,74 +910,101 @@ def ejecutar():
     else:selected=i;note=''
   def graph():
     if opt is None:raise ValueError('Optimiza primero')
-    hist=opt[2];e0=hist[0];ef=hist[-1]
-    lcd.fillScreen(BG);txt('ENERGIA RELATIVA',8,5)
+    hist=opt[2];e0=hist[0][1];ef=hist[-1][1];glob=len(hist[0])==3
+    fill(BG)
+    if glob:txt('AG: Mejor',8,5,CYAN);txt('Media',102,5,GOLD)
+    else:txt('ENERGIA RELATIVA',8,5)
     txt('Inicial %.3g | Final %.3g'%(e0,ef),8,22,GOLD)
-    lo=min(hist);hi=max(hist);span=max(1e-9,hi-lo)
-    lcd.drawLine(31,40,31,168,MUTED);lcd.drawLine(31,168,309,168,MUTED)
+    lo=min(p[1] for p in hist);hi=max(max(v for v in p[1:] if v is not None) for p in hist);span=max(1e-9,hi-lo)
+    line(31,40,31,168,MUTED);line(31,168,309,168,MUTED)
     for k in range(5):
       y=40+k*32;txt('%.2g'%(hi-span*k/4),2,y,MUTED)
-      lcd.drawLine(31,y,309,y,0x24384a)
-    last=None
-    for i,e in enumerate(hist):
-      x=31+int(277*i/max(1,len(hist)-1));y=168-int(128*(e-lo)/span)
-      if last:lcd.drawLine(last[0],last[1],x,y,CYAN)
-      else:lcd.fillCircle(x,y,2,CYAN)
-      last=(x,y)
-    txt('%d pasos | RMS %.3g'%(len(hist)-1,opt[3]),8,178)
+      line(31,y,309,y,0x24384a)
+    for index in range(1,3 if glob else 2):
+      last=None
+      for p in hist:
+        if index>=len(p) or p[index] is None:continue
+        x=31+int(277*p[0]/max(1,hist[-1][0]));y=168-int(128*(p[index]-lo)/span)
+        col=GOLD if index==2 else CYAN
+        if last:line(last[0],last[1],x,y,col)
+        else:circle(x,y,2,col)
+        last=(x,y)
+    txt(('AG | ' if glob else '%d pasos | '%hist[-1][0])+'RMS %.3g'%opt[3],8,178)
     txt(opt[4],8,191,GOLD)
-    ui.button('VOLVER',8,205,304,32)
+    button('VOLVER',8,205,304,32)
     while True:
-      x,y=ui.touch()
+      x,y=touch()
       if 8<=x<312 and 205<=y<237:
-        ui.flash_button('VOLVER',8,205,304,32);return
-  def optimize():
+        flash('VOLVER',8,205,304,32);return
+  def optimize(glob=False):
     nonlocal mol,previous,opt,initial_on,note,measure_n,picks
-    if len(mol['atoms'])>40:raise ValueError('Optimizacion hasta 40 atomos')
+    if len(mol['atoms'])>40:raise ValueError('Maximo 40 atomos')
     if not mol['bonds']:raise ValueError('Sin enlaces para optimizar')
-    if ui.choose('RELAJACION APROXIMADA',['Cancelar','Optimizar geometria'])!=1:return
-    original=clone(mol);symbols=[a[0] for a in mol['atoms']];lg=time.ticks_ms()
+    if glob:
+      n=len(rotors(mol,locked))
+      if not n:raise ValueError('Sin enlaces rotables libres')
+      pop=number('POBLACION',12,4,24)
+      if pop is None:return
+      gens=number('GENERACIONES',8,1,100)
+      if gens is None:return
+      mut=number('MUTACION %',25,0,100)
+      if mut is None:return
+    else:
+      mode=choose('MINIMO LOCAL',['Continuo','Rapido 120','Preciso 2000','Cancelar'])
+      if mode is None or mode==3:return
+    tol=number('TOL. RMS',.02,.001,.1)
+    if tol is None:return
+    original=clone(mol);symbols=[a[0] for a in mol['atoms']];lg=ticks()
     measure_n=0;picks=[];draw()
-    ui.button('TOCA PARA DETENER',8,205,304,32)
     def atoms_at(x):
       return [(s,x[3*i],x[3*i+1],x[3*i+2]) for i,s in enumerate(symbols)]
-    def progress(x,h,rms):
+    def controls():
+      button('PAUSA',8,205,304,32)
+    controls()
+    def progress(x,h,rms,it,e,de):
       nonlocal lg,note
-      M5.update()
+      M5.update();sleep(1)
       if M5.Touch.getCount():
         p=M5.Touch.getTouchPointRaw(0)
         if p[1]>=205:
-          while M5.Touch.getCount():M5.update();time.sleep_ms(10)
-          ui.flash_button('TOCA PARA DETENER',8,205,304,32);return True
-      now=time.ticks_ms()
-      if len(h)<=1 or time.ticks_diff(now,lg)>140:
-        mol['atoms']=atoms_at(x);note='Opt %d | E %.4g'%(len(h)-1,h[-1]);render(True);status();lg=now
+          while M5.Touch.getCount():M5.update();sleep(10)
+          flash('PAUSA',8,205,304,32)
+          choice=choose('EN PAUSA',['Continuar','Finalizar'])
+          if choice==1:return True
+          draw();controls()
+      now=ticks()
+      if diff(now,lg)>140:
+        mol['atoms']=atoms_at(x)
+        note=('AG %d | E %.3g'%(it,e)) if glob else ('%d E %.3g dE %.1g RMS %.2g'%(it,e,de,rms))
+        render(True);status();lg=now
       return False
-    try:x,h,rms,res=minimize(mol,locked,progress)
+    try:
+      if glob:x,h,rms,res=global_search(original,locked,progress,int(pop),int(gens),mut/100,tol)
+      else:x,h,rms,res=minimize(original,locked,progress,(0,120,2000)[mode],0,tol)
     except Exception:mol=original;note='';raise
     mol['atoms']=atoms_at(x);mol['source']='Modelo relajado'
     previous=original;opt=(original['atoms'],mol['atoms'][:],h,rms,res)
-    initial_on=False;note='E %.3g > %.3g'%(h[0],h[-1])
+    initial_on=False;note='E %.3g > %.3g'%(h[0][1],h[-1][1])
     graph()
   def optimization_menu():
     nonlocal initial_on,note
-    j=ui.choose('ENERGIA (MODELO RELATIVO)',['Optimizar geometria','Bloquear/liberar seleccionado','Desbloquear todos','Curva energia','Ver inicial/final','Volver'])
-    if j==0:optimize()
-    elif j==1:
-      if selected is None:raise ValueError('Selecciona antes un atomo')
+    j=choose('ENERGIA RELATIVA',['Local','Global (AG)','Bloquear/liberar','Liberar todos','Grafica','Inicial/final','Volver'])
+    if j in (0,1):optimize(j==1)
+    elif j==2:
+      if selected is None:raise ValueError('Selecciona un atomo')
       if selected in locked:locked.remove(selected)
       else:locked.add(selected)
       note='%d atomos bloqueados'%len(locked)
-    elif j==2:locked.clear();note=''
-    elif j==3:graph()
-    elif j==4:
+    elif j==3:locked.clear();note=''
+    elif j==4:graph()
+    elif j==5:
       if opt is None:raise ValueError('Optimiza primero')
       initial_on=not initial_on;mol['atoms']=opt[0 if initial_on else 1][:]
       mol['source']='Modelo inicial' if initial_on else 'Modelo relajado'
-      note='Inicial E %.3g'%opt[2][0] if initial_on else 'Final E %.3g'%opt[2][-1]
+      note='Inicial E %.3g'%opt[2][0][1] if initial_on else 'Final E %.3g'%opt[2][-1][1]
   def menu():
     nonlocal hydrogen,labels
-    j=ui.choose('OPCIONES',['Datos moleculares','Relacionadas / derivados','H: '+('visibles' if hydrogen else 'ocultos'),'Etiquetas: '+('ON' if labels else 'OFF'),'Restablecer vista','Salir','Optimizacion energetica'])
+    j=choose('OPCIONES',['Datos','Derivados','H: '+('visibles' if hydrogen else 'ocultos'),'Etiquetas: '+('ON' if labels else 'OFF'),'Reset vista','Salir','Energia'])
     if j==0:details()
     elif j==1:related()
     elif j==2:hydrogen=not hydrogen;reset_view()
@@ -884,7 +1017,7 @@ def ejecutar():
   reset_view();draw()
   while True:
     pressed=False;last=None;start_xy=None;drag=False;dirty=False
-    lastdraw=time.ticks_ms()
+    lastdraw=ticks()
     while True:
       M5.update()
       if M5.Touch.getCount():
@@ -893,8 +1026,8 @@ def ejecutar():
           pressed=True
           if 205<=y<237 and 0<=x<318:
             k=x//53
-            while M5.Touch.getCount():M5.update();time.sleep_ms(15)
-            ui.flash_button(buttons[k],k*53+1,205,51,32)
+            while M5.Touch.getCount():M5.update();sleep(15)
+            flash(buttons[k],k*53+1,205,51,32)
             try:
               if k==0:open_menu()
               elif k==1:edit_menu()
@@ -912,8 +1045,8 @@ def ejecutar():
             current=trackball(x,y,80)
             if current!=last:
               orientation=rotate_drag(orientation,last,current);last=current;dirty=True
-          now=time.ticks_ms()
-          if dirty and time.ticks_diff(now,lastdraw)>=30:
+          now=ticks()
+          if dirty and diff(now,lastdraw)>=30:
             lastdraw=now;render(True);dirty=False
       elif pressed:
         if last is not None:
@@ -923,4 +1056,4 @@ def ejecutar():
             except Exception as e:error(e);draw()
             render();status()
         pressed=False;last=None;start_xy=None;drag=False;dirty=False
-      time.sleep_ms(5)
+      sleep(5)
