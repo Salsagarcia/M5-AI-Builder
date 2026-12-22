@@ -1,66 +1,54 @@
-# Moleculas V0.3 (sources/)
-fD='atoms'
-fE='bonds'
-fF='Volver'
-fG='source'
-fH='props'
-fI='Valencia excedida'
-fJ='MolecularFormula'
-fK='Modelo relajado'
-fL='Modelo editado'
-fM='Sin enlaces rotables libres'
-fN='cid'
-fO='family'
-fP='cid/'
-fQ='PubChem 2D (plano)'
-fR='VOLVER'
-fS='Cancelar'
-fT='ENERGIA RELATIVA'
-fU='Optimiza primero'
-fV='utf-8'
-fW='Alcohol'
-fX='Modelo inicial'
-fY='ANGULO GRADOS'
+# Moleculas V0.4 (sources/)
+A='atoms'
+P='bonds'
+ak='cid'
+az='C'
+aA='H'
+bh='CID'
+bi='Volver'
+bj='source'
+bD='props'
+cg='cid/'
+dD='name'
+eJ='Cancelar'
+eK='MolecularFormula'
+eL='Title'
+eM='VOLVER'
+eN='Valencia excedida'
+eO='key'
+eP='utf-8'
 fZ='Alcano'
-gd='Modelo ideal'
-ge='name'
-gf='C'
-gg='Description'
-gh='H'
-gi='Mi molecula'
-gj='LONGITUD A'
-gk='REFERENCIA'
-gl='Aromatico'
-gm='CID'
-gn='Continuar'
-go='IUPACName'
-gp='Aldehido'
+gd='Alcohol'
+ge='Charge'
+gf='Modelo editado'
+gg='Modelo relajado'
+gh='PUBCHEM'
+gi='family'
+gk='ANGULO GRADOS'
+gl='Aldehido'
+gm='Aromatico'
+gn='Buscando...'
+go='Continuar'
+gp='Description'
 gq='Detenido'
 gr='ELEMENTO'
-gs='PUBCHEM'
-gt='Sin CID'
-import M5,time,math,gc,json
-BG=0x101b2c
-cV=0xffffff
-bS=0x9badc3
-eD=0x168447
-cI=0xffc65b
-dZ=0x5ed0ed
-PI=math.pi
-eH=math.atan2
-fj=math.acos
-bz=math.sqrt
-ae=math.cos
-cg=math.sin
-ea=30
-aJ=190
-CX=160
-CY=110
-bA=120
-aK=180
-aA={
-gh:(0xf2f5f8,0x899aa9,5,.31,1.008,1),
-gf:(0x788898,0x344454,9,.76,12.011,4),
+gs='ENERGIA RELATIVA'
+gt='IUPACName'
+gu='LONGITUD A'
+gv='Mi molecula'
+gw='Modelo ideal'
+gx='Modelo inicial'
+gy='Optimiza primero'
+gz='PubChem 2D (plano)'
+gA='REFERENCIA'
+gB='RELACIONADAS'
+gC='Sin CID'
+gD='Sin datos'
+gE='Sin enlaces rotables libres'
+import M5,time,math,gc,json;BG=0x101b2c;cP=0xffffff;bE=0x9badc3;eQ=0x168447;bl=0xffc65b;cN=0x5ed0ed;PI=math.pi;eV=math.atan2;eU=math.acos;ay=math.sqrt;aB=math.cos;aM=math.sin;aR=30;bk=190;CX=160;CY=110;dF=120;cO=180
+ch={
+aA:(0xf2f5f8,0x899aa9,5,.31,1.008,1),
+az:(0x788898,0x344454,9,.76,12.011,4),
 'N':(0x557fff,0x264795,9,.71,14.007,3),
 'O':(0xff565a,0xb32c38,9,.66,15.999,2),
 'F':(0x8cdd64,0x458637,8,.57,18.998,1),
@@ -71,993 +59,856 @@ gf:(0x788898,0x344454,9,.76,12.011,4),
 'P':(0xff9a4f,0xa85c2c,11,1.07,30.974,3),
 'B':(0xf7b7a3,0xa37365,8,.84,10.81,3),
 'Si':(0xdfbc8f,0x927c59,11,1.11,28.085,4)}
-eE=(0xa6a6b0,0x525460,9,.9,0,0)
-cl=(gf,gh,'O','N','S','P','F','Cl','Br','I','B','Si')
-def el(s):return aA.get(s,eE)
-def dz(a,b):return tuple(x+y for x,y in zip(a,b))
-def aI(a,b):return tuple(x-y for x,y in zip(a,b))
-def bq(a,k):return tuple(x*k for x in a)
-def dA(a,b):return sum(x*y for x,y in zip(a,b))
-def cw(a,b):return(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
-def br(a):return bz(dA(a,a))
-def aS(a):
- d=br(a)
+eR=(0xa6a6b0,0x525460,9,.9,0,0);aQ=(az,aA,'O','N','S','P','F','Cl','Br','I','B','Si')
+def el(s):return ch.get(s,eR)
+def aq(a,b):return tuple(x+y for x,y in zip(a,b))
+def D(a,b):return tuple(x-y for x,y in zip(a,b))
+def K(a,k):return tuple(x*k for x in a)
+def au(a,b):return sum(x*y for x,y in zip(a,b))
+def cr(a,b):return(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
+def ao(a):return ay(au(a,a))
+def ag(a):
+ d=ao(a)
  if d<1e-8:raise ValueError('Vectores coincidentes')
- return bq(a,1/d)
-def dP(v,a,b):return min(b,max(a,v))
-def cW(a,b,c):
- return fj(dP(dA(aS(aI(a,b)),aS(aI(c,b))),-1,1))*180/PI
-def cG(a,b,c,d):
- au=aS(aI(c,b))
- u=aI(a,b);v=aI(d,c)
- u=aS(aI(u,bq(au,dA(u,au))))
- v=aS(aI(v,bq(au,dA(v,au))))
- return eH(dA(cw(u,v),au),dA(u,v))*180/PI
-def X(cU,bn=None):
- if bn is None:bn=(0,0,1)if abs(cU[2])<.9 else(0,1,0)
- v=aI(bn,bq(cU,dA(bn,cU)))
- if br(v)<1e-7:return X(cU)
- return aS(v)
-def az(a):return a[1:4]
-def cm(s,p):return(s,p[0],p[1],p[2])
-def df(dh,bB,ai,bk=None,bw=gd,aZ=None,fh=None):
- return{ge:dh,fD:bB,fE:ai,fN:bk,fG:bw,fH:aZ or{},'key':fh}
-def cX(m):
- n=dict(m);n[fD]=m[fD][:];n[fE]=m[fE][:];return n
-def H(m,i):
- return[(b if a==i else a,o)for a,b,o in m[fE]if i==a or i==b]
+ return K(a,1/d)
+def dK(v,a,b):return min(b,max(a,v))
+def cR(a,b,c):
+ return eU(dK(au(ag(D(a,b)),ag(D(c,b))),-1,1))*180/PI
+def eE(a,b,c,d):
+ S=ag(D(c,b));u=D(a,b);v=D(d,c);u=ag(D(u,K(S,au(u,S))));v=ag(D(v,K(S,au(v,S))));return eV(au(cr(u,v),S),au(u,v))*180/PI
+def du(b,a=None):
+ if a is None:a=(0,0,1)if abs(b[2])<.9 else(0,1,0)
+ v=D(a,K(b,au(a,b)))
+ if ao(v)<1e-7:return du(b)
+ return ag(v)
+def C(a):return a[1:4]
+def aS(s,p):return(s,p[0],p[1],p[2])
+def dl(c,b,X,M=None,cb=gw,a=None,d=None):
+ return{dD:c,A:b,P:X,ak:M,bj:cb,bD:a or{},eO:d}
+def cZ(m):
+ n=dict(m);n[A]=m[A][:];n[P]=m[P][:];return n
+def an(m,i):
+ return[(b if a==i else a,o)for a,b,o in m[P]if i==a or i==b]
 def bo(o):return 1.5 if o==4 else o
-def bf(m,i):return sum(bo(o)for j,o in H(m,i))
-def cR(m,i,o,dU=0):
- v=el(m[fD][i][0])[5]
- return v>0 and bf(m,i)-bo(dU)+bo(o)<=v+.001
-def ay(s,t,o):
- dJ='-'.join(sorted((s,t)))
+def cf(m,i):return sum(bo(o)for j,o in an(m,i))
+def bx(m,i,o,a=0):
+ v=el(m[A][i][0])[5];return v>0 and cf(m,i)-bo(a)+bo(o)<=v+.001
+def dk(s,t,o):
+ b='-'.join(sorted((s,t)))
  d={'C-C':(1.54,1.34,1.20),'C-H':(1.09,),
  'C-N':(1.47,1.28,1.16),'C-O':(1.43,1.23),
  'H-O':(.96,),'H-N':(1.01,),'H-S':(1.34,),
  'C-F':(1.35,),'C-Cl':(1.77,),'Br-C':(1.94,),
  'C-I':(2.14,),'C-S':(1.82,1.60),'N-N':(1.45,1.25,1.10)}
- fe=d.get(dJ,())
- if 1<=o<=len(fe):return fe[o-1]
+ a=d.get(b,())
+ if 1<=o<=len(a):return a[o-1]
  return(el(s)[3]+el(t)[3])*(1 if o==1 else .9 if o==2 else .82)
-def aj(m,i,o):
- s=m[fD][i][0]
- cq=[v for j,v in H(m,i)]+[o]
- if 3 in cq:return 180.
- if 2 in cq or 4 in cq:return 120.
- if s=='O':return 104.5 if any(m[fD][j][0]==gh for j,v in H(m,i))else 109.5
+def dj(m,i,o):
+ s=m[A][i][0];a=[v for j,v in an(m,i)]+[o]
+ if 3 in a:return 180.
+ if 2 in a or 4 in a:return 120.
+ if s=='O':return 104.5 if any(m[A][j][0]==aA for j,v in an(m,i))else 109.5
  if s=='N':return 107.
  return 109.47
-def M(m,i,d,W=None,et=None,ar=None):
- p=az(m[fD][i]);ns=H(m,i)
- if not ns:return(1.,0.,0.)
- j=ns[0][0]if ar is None else ar
- cU=aS(aI(az(m[fD][j]),p))
- bn=None
- for k,o in H(m,j):
+def aG(m,i,d,W=None,l=None,n=None):
+ p=C(m[A][i]);f=an(m,i)
+ if not f:return(1.,0.,0.)
+ j=f[0][0]if n is None else n;c=ag(D(C(m[A][j]),p));h=None
+ for k,o in an(m,j):
   if k!=i:
-   bn=aI(az(m[fD][k]),az(m[fD][j]));break
- e1=X(cU,bn);e2=cw(cU,e1)
- W=(109.47 if W is None else W)*PI/180
- ct=ae(W);st=cg(W)
- dO=[aS(aI(az(m[fD][k]),p))for k,o in ns]
- def eT(a):
-  return dz(bq(cU,ct),bq(dz(bq(e1,ae(a)),bq(e2,cg(a))),st))
- if et is not None:return eT(et*PI/180)
- bV=None;dX=-1e9
+   h=D(C(m[A][k]),C(m[A][j]));break
+ s=du(c,h);u=cr(c,s);W=(109.47 if W is None else W)*PI/180;r=aB(W);z=aM(W);y=[ag(D(C(m[A][k]),p))for k,o in f]
+ def ek(a):
+  return aq(K(c,r),K(aq(K(s,aB(a)),K(u,aM(a))),z))
+ if l is not None:return ek(l*PI/180)
+ g=None;t=-1e9
  for q in range(24):
-  v=eT(q*PI/12)
-  cJ=dz(p,bq(v,d))
-  sc=-sum((dA(v,w)-ct)**2 for w in dO)*5
-  for k,a in enumerate(m[fD]):
+  v=ek(q*PI/12);x=aq(p,K(v,d));b=-sum((au(v,w)-r)**2 for w in y)*5
+  for k,a in enumerate(m[A]):
    if k!=i:
-    ei=br(aI(cJ,az(a)))
-    if ei<.8:sc-=10*(.8-ei)
-    else:sc+=min(ei,3.)*.03
-  if sc>dX:bV=v;dX=sc
- return bV
-def bG(m,i,s,o=1,d=None,W=None,et=None,ar=None):
- if len(m[fD])>=bA or len(m[fE])>=aK:raise ValueError('Limite molecular')
- if not cR(m,i,o)or el(s)[5]<o:raise ValueError('Valencia neutra excedida')
- if d is None:d=ay(m[fD][i][0],s,o)
- if W is None:W=aj(m,i,o)
- v=M(m,i,d,W,et,ar)
- k=len(m[fD])
- m[fD].append(cm(s,dz(az(m[fD][i]),bq(v,d))))
- m[fE].append((i,k,o));return k
-def bl(m,af=None):
- if af is None:af=list(range(len(m[fD])))
- for i in af:
-  s=m[fD][i][0]
-  if s==gh or s not in aA:continue
-  v=el(s)[5]-bf(m,i)
+    e=ao(D(x,C(a)))
+    if e<.8:b-=10*(.8-e)
+    else:b+=min(e,3.)*.03
+  if b>t:g=v;t=b
+ return g
+def ck(m,i,s,o=1,d=None,W=None,a=None,b=None):
+ if len(m[A])>=dF or len(m[P])>=cO:raise ValueError('Limite molecular')
+ if not bx(m,i,o)or el(s)[5]<o:raise ValueError(eN)
+ if d is None:d=dk(m[A][i][0],s,o)
+ if W is None:W=dj(m,i,o)
+ v=aG(m,i,d,W,a,b);k=len(m[A]);m[A].append(aS(s,aq(C(m[A][i]),K(v,d))));m[P].append((i,k,o));return k
+def dL(m,a=None):
+ if a is None:a=list(range(len(m[A])))
+ for i in a:
+  s=m[A][i][0]
+  if s==aA or s not in ch:continue
+  v=el(s)[5]-cf(m,i)
   if v>=0 and abs(v-round(v))<.01:
-   for _ in range(int(round(v))):bG(m,i,gh)
-def bH(m,a,b):
- cS={b};eA=[b]
- while eA:
-  i=eA.pop()
-  for j,o in H(m,i):
+   for _ in range(int(round(v))):ck(m,i,aA)
+def cl(m,a,b):
+ c={b};d=[b]
+ while d:
+  i=d.pop()
+  for j,o in an(m,i):
    if(i==b and j==a):continue
    if j==a:raise ValueError('Enlace en anillo')
-   if j not in cS:cS.add(j);eA.append(j)
- return cS
-def cN(m,a,b,ek):
- Y=bH(m,a,b)
- eK=bq(aS(aI(az(m[fD][b]),az(m[fD][a]))),ek-br(aI(az(m[fD][b]),az(m[fD][a]))))
- for j in Y:m[fD][j]=cm(m[fD][j][0],dz(az(m[fD][j]),eK))
-def aT(w,au,co,si):
- return dz(dz(bq(w,co),bq(cw(au,w),si)),bq(au,dA(au,w)*(1-co)))
-def bK(m,a,b,c,dE):
- Y=bH(m,b,c)
- p=az(m[fD][b]);u=aS(aI(az(m[fD][a]),p));v=aS(aI(az(m[fD][c]),p))
- au=cw(u,v)
- au=aS(au)if br(au)>1e-7 else X(u)
- da=(dE-cW(az(m[fD][a]),p,az(m[fD][c])))*PI/180
- co=ae(da);si=cg(da)
- for i in Y:
-  w=aI(az(m[fD][i]),p)
-  z=aT(w,au,co,si)
-  m[fD][i]=cm(m[fD][i][0],dz(p,z))
-def aC(m):
- aV={};dc=0.;cH=False
- for a in m[fD]:
-  s=a[0];aV[s]=aV.get(s,0)+1;dc+=el(s)[4]
-  if s not in aA:cH=True
- dj=([gf]+([gh]if gh in aV else[])+[s for s in sorted(aV)if s not in(gf,gh)])if gf in aV else sorted(aV)
- dG=''.join(s+(str(aV[s])if aV[s]>1 else '')for s in dj)
- return dG,None if cH else dc
-ap=(
+   if j not in c:c.add(j);d.append(j)
+ return c
+def fy(m,a,b,e):
+ c=cl(m,a,b);d=K(ag(D(C(m[A][b]),C(m[A][a]))),e-ao(D(C(m[A][b]),C(m[A][a]))))
+ for j in c:m[A][j]=aS(m[A][j][0],aq(C(m[A][j]),d))
+def dH(w,S,a,b):
+ return aq(aq(K(w,a),K(cr(S,w),b)),K(S,au(S,w)*(1-a)))
+def eZ(m,a,b,c,g):
+ e=cl(m,b,c);p=C(m[A][b]);u=ag(D(C(m[A][a]),p));v=ag(D(C(m[A][c]),p));S=cr(u,v);S=ag(S)if ao(S)>1e-7 else du(u);d=(g-cR(C(m[A][a]),p,C(m[A][c])))*PI/180;f=aB(d);h=aM(d)
+ for i in e:
+  w=D(C(m[A][i]),p);z=dH(w,S,f,h);m[A][i]=aS(m[A][i][0],aq(p,z))
+def dh(m):
+ b={};c=0.;d=False
+ for a in m[A]:
+  s=a[0];b[s]=b.get(s,0)+1;c+=el(s)[4]
+  if s not in ch:d=True
+ e=([az]+([aA]if aA in b else[])+[s for s in sorted(b)if s not in(az,aA)])if az in b else sorted(b);f=''.join(s+(str(b[s])if b[s]>1 else '')for s in e);return f,None if d else c
+bm=(
 ('Metano',297,fZ),
 ('Etano',6324,fZ),
 ('Propano',6334,fZ),
 ('Eteno',6325,'Alqueno'),
 ('Etino',6326,'Alquino'),
-('Metanol',887,fW),
-('Etanol',702,fW),
-('2-Propanol',3776,fW),
+('Metanol',887,gd),
+('Etanol',702,gd),
+('2-Propanol',3776,gd),
 ('Dimetil eter',8254,'Eter'),
-('Metanal',712,gp),
-('Etanal',177,gp),
+('Metanal',712,gl),
+('Etanal',177,gl),
 ('Acetona',180,'Cetona'),
 ('Acido acetico',176,'Acido carboxilico'),
 ('Acetato de etilo',8857,'Ester'),
-('Benceno',241,gl),
-('Tolueno',1140,gl),
+('Benceno',241,gm),
+('Tolueno',1140,gm),
 ('Fenol',996,'Fenol'),
 ('Anilina',6115,'Amina aromatica'),
 ('Ciclohexano',8078,'Cicloalcano'))
-dC={
+eT={
 0:(1,5),1:(0,2,3,6),2:(1,7,11),3:(1,4,6),4:(3,),
 5:(6,8,9),6:(5,7,10,12,13,8),7:(6,11),8:(5,6),
 9:(5,10),10:(6,12,9),11:(7,10),12:(10,13,6),13:(12,6),
 14:(15,16,17,18),15:(14,16,17),16:(14,15,17),17:(14,16),18:(14,)}
-def cr(k):
- dh,bk,cZ=ap[k]
- m=df(dh,[cm(gf,(0.,0.,0.))],[],bk,gd,{fO:cZ},k)
+def dw(k):
+ d,M,e=bm[k];m=dl(d,[aS(az,(0.,0.,0.))],[],M,gw,{gi:e},k)
  if k<14:
-  fc=('','0C1','0C11C1','0C2','0C3','0O1','0C11O1','0C10C10O1','0O11C1','0O2','0O20C1','0O20C10C1','0O20O10C1','0O20O10C12C14C1')
-  dL=fc[k]
-  for i in range(0,len(dL),3):bG(m,int(dL[i]),dL[i+1],int(dL[i+2]))
+  f=('','0C1','0C11C1','0C2','0C3','0O1','0C11O1','0C10C10O1','0O11C1','0O2','0O20C1','0O20C10C1','0O20O10C1','0O20O10C12C14C1');a=f[k]
+  for i in range(0,len(a),3):ck(m,int(a[i]),a[i+1],int(a[i+2]))
  else:
-  bi=k!=18
-  bs=1.397 if bi else bz(1.54**2-.5**2)
-  m[fD]=[cm(gf,(bs*ae(j*PI/3),bs*cg(j*PI/3),0. if bi else .25*(-1)**j))for j in range(6)]
-  m[fE]=[(j,(j+1)%6,4 if bi else 1)for j in range(6)]
-  if k in(15,16,17):bG(m,0,(gf,'O','N')[k-15],W=120)
- bl(m)
- return m
-fi='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/'
-def ej(s):
- return ''.join(chr(c)if 48<=c<=57 or 65<=c<=90 or 97<=c<=122 or c in(45,46,95,126)else '%%%02X'%c for c in s.encode(fV))
+  b=k!=18;c=1.397 if b else ay(1.54**2-.5**2);m[A]=[aS(az,(c*aB(j*PI/3),c*aM(j*PI/3),0. if b else .25*(-1)**j))for j in range(6)];m[P]=[(j,(j+1)%6,4 if b else 1)for j in range(6)]
+  if k in(15,16,17):ck(m,0,(az,'O','N')[k-15],W=120)
+ dL(m);return m
+dE='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/'
+def fk(s):
+ return ''.join(chr(c)if 48<=c<=57 or 65<=c<=90 or 97<=c<=122 or c in(45,46,95,126)else '%%%02X'%c for c in s.encode(eP))
 class HttpError(Exception):
  pass
-def eR(dm,aX=12000,fo=False):
- import requests
- gc.collect();an=None
+def bK(d,aH=12000,b=False,f=None):
+ import requests;gc.collect();a=None
  try:
-  an=requests.get(fi+dm,timeout=12,headers={'Accept-Encoding':'identity'})
-  aR=an.status_code
-  if aR!=200:raise HttpError(aR)
-  fy=an.raw;aB=bytearray()
-  if fy is None:raise ValueError('Respuesta sin flujo')
+  headers={'Accept-Encoding':'identity'}
+  if f is None:a=requests.get(dE+d,timeout=12,headers=headers)
+  else:
+   headers['Content-Type']='multipart/form-data; boundary=M5Core2SDF';k='--M5Core2SDF\r\nContent-Disposition: form-data; name="sdf"\r\nContent-Type: text/plain\r\n\r\n'+f.replace('\n','\r\n')+'--M5Core2SDF--\r\n';a=requests.post(dE+d,data=k.encode(),timeout=12,headers=headers)
+  e=a.status_code
+  if e!=200:raise HttpError(e)
+  i=a.raw;data=bytearray()
+  if i is None:raise ValueError('Sin flujo')
   while True:
-   es=fy.read(min(512,aX+1-len(aB)))
-   if not es:break
-   if fo:
-    fd=bytes(aB[-12:]);eI=fd+bytes(es)
-    dR=eI.find(b'\nM  END')
-    eN=len(aB)-len(fd)+dR+7
-   aB.extend(es)
-   if len(aB)>aX:raise ValueError('Respuesta grande')
-   if fo and dR>=0:return bytes(aB[:eN]).decode(fV)
-  if fo:return bytes(aB).decode(fV)
-  return json.loads(bytes(aB).decode(fV))
+   c=i.read(min(512,aH+1-len(data)))
+   if not c:break
+   if b:
+    h=bytes(data[-12:]);l=h+bytes(c);g=l.find(b'\nM  END');j=len(data)-len(h)+g+7
+   data.extend(c)
+   if len(data)>aH:raise ValueError('Respuesta grande')
+   if b and g>=0:return bytes(data[:j]).decode(eP)
+  if b:return bytes(data).decode(eP)
+  return json.loads(bytes(data).decode(eP))
  finally:
-  if an is not None:an.close()
+  if a is not None:a.close()
   gc.collect()
-eF='Title,MolecularFormula,MolecularWeight,IUPACName,XLogP,TPSA,HBondDonorCount,HBondAcceptorCount,RotatableBondCount,Charge'
-def R(eX,fa=False):
- fq='Title,MolecularFormula,MolecularWeight' if fa else eF
- aB=eR(eX+'/property/'+fq+'/JSON',14000)
- bv=aB['PropertyTable']['Properties']
- return bv[:10]
-def cP(dN):
- N=dN.splitlines()
- if len(N)<5 or 'V2000' not in N[3]:raise ValueError('SDF V2000 requerido')
- n=int(N[3][:3]);b=int(N[3][3:6])
- if not 1<=n<=bA or not 0<=b<=aK:raise ValueError('Maximo 120 atomos / 180 enlaces')
- if len(N)<4+n+b+1:raise ValueError('SDF incompleto')
- bB=[];ai=[];cS=set()
- for ak in N[4:4+n]:
-  x=float(ak[:10]);y=float(ak[10:20]);z=float(ak[20:30]);s=ak[31:34].strip()
+eS='Title,MolecularFormula,MolecularWeight,IUPACName,XLogP,TPSA,HBondDonorCount,HBondAcceptorCount,RotatableBondCount,Charge'
+def bc(b,c=False):
+ d='Title,MolecularFormula,MolecularWeight' if c else eS;data=bK(b+'/property/'+d+'/JSON',14000);a=data['PropertyTable']['Properties'];return a[:10]
+def fH(g):
+ J=g.splitlines()
+ if len(J)<5 or 'V2000' not in J[3]:raise ValueError('SDF no V2000')
+ n=int(J[3][:3]);b=int(J[3][3:6])
+ if not 1<=n<=dF or not 0<=b<=cO:raise ValueError('Max. 120 atomos/180 enlaces')
+ if len(J)<4+n+b+1:raise ValueError('SDF incompleto')
+ d=[];X=[];e=set()
+ for Q in J[4:4+n]:
+  x=float(Q[:10]);y=float(Q[10:20]);z=float(Q[20:30]);s=Q[31:34].strip()
   if not s or len(s)>2 or not s.isalpha()or not all(-1000<=v<=1000 for v in(x,y,z)):raise ValueError('Atomo invalido')
-  bB.append((s,x,y,z))
- for ak in N[4+n:4+n+b]:
-  a=int(ak[:3])-1;c=int(ak[3:6])-1;o=int(ak[6:9])
+  d.append((s,x,y,z))
+ for Q in J[4+n:4+n+b]:
+  a=int(Q[:3])-1;c=int(Q[3:6])-1;o=int(Q[6:9])
   if not 0<=a<n or not 0<=c<n or a==c or o not in(1,2,3,4):raise ValueError('Enlace no admitido')
-  dJ=(min(a,c),max(a,c))
-  if dJ in cS:raise ValueError('Enlace repetido')
-  cS.add(dJ);ai.append((a,c,o))
- if not any(l.startswith('M  END')for l in N[4+n+b:]):raise ValueError('SDF sin final')
- return bB,ai
-def cM(bk):
- for k,p in enumerate(ap):
-  if p[1]==bk:return k
+  f=(min(a,c),max(a,c))
+  if f in e:raise ValueError('Enlace repetido')
+  e.add(f);X.append((a,c,o))
+ if not any(l.startswith('M  END')for l in J[4+n+b:]):raise ValueError('SDF sin final')
+ return d,X
+def ei(M):
+ for k,p in enumerate(bm):
+  if p[1]==M:return k
  return None
-def bX(bk,aZ=None):
- bk=int(bk)
- if bk<1:raise ValueError('CID invalido')
- dm=fP+str(bk)
- if aZ is None:
-  bv=R(dm)
-  if not bv:raise ValueError('Sin propiedades')
-  aZ=bv[0]
+def fm(M,a=None):
+ M=int(M)
+ if M<1:raise ValueError('CID invalido')
+ b=cg+str(M)
+ if a is None:
+  c=bc(b)
+  if not c:raise ValueError(gD)
+  a=c[0]
  try:
-  ck=eR(dm+'/SDF?record_type=3d',18000,True);bw='PubChem 3D'
+  U=bK(b+'/SDF?record_type=3d',18000,True);cb='PubChem 3D'
  except HttpError as e:
   if e.args[0]!=404:raise
-  ck=eR(dm+'/SDF?record_type=2d',18000,True);bw=fQ
- bB,ai=cP(ck)
- return df(aZ.get('Title')or 'CID '+str(bk),bB,ai,bk,bw,aZ,cM(bk))
-def eq(bk):
- aB=eR('fastsimilarity_2d/cid/'+str(int(bk))+'/cids/JSON?Threshold=85&MaxRecords=12&MaxSeconds=8',6000)
- fu=[int(n)for n in aB['IdentifierList'][gm]if int(n)!=bk][:10]
- return R(fP+','.join(str(n)for n in fu),True)if fu else[]
-def ew(q):
+  U=bK(b+'/SDF?record_type=2d',18000,True);cb=gz
+ d,X=fH(U);return dl(a.get(eL)or 'CID '+str(M),d,X,M,cb,a,ei(M))
+def dR(m):
+ c=m[A];X=m[P]
+ if m[bD].get(ge,0)not in(0,'0',None)or any(el(a[0])[5]==0 or abs(cf(m,i)-el(a[0])[5])>.01 for i,a in enumerate(c)):raise ValueError('Completa H/valencias')
+ J=['M5Core2','  M5','','%3d%3d  0  0  0  0            999 V2000'%(len(c),len(X))]
+ for a,x,y,z in c:J.append('%10.4f%10.4f%10.4f %-3s 0  0  0  0  0  0  0  0  0  0  0  0'%(x,y,z,a))
+ for a,b,o in X:J.append('%3d%3d%3d  0  0  0  0'%(a+1,b+1,o))
+ return '\n'.join(J+['M  END','$$$$',''])
+def ea(b,c=None,d=None):
+ data=bK(b,6000,False,c);a=[int(n)for n in data['IdentifierList'][bh]if int(n)!=d][:10];return bc(cg+','.join(str(n)for n in a),True)if a else[]
+def fr(m):
+ return ea('fastidentity/sdf/cids/JSON?identity_type=same_connectivity&MaxRecords=10&MaxSeconds=8',dR(m))
+def fA(M,a=0,c=None):
+ b=('fastsimilarity_2d','fastsubstructure','fastsuperstructure')[a];d='Threshold=85' if a==0 else 'StripHydrogen=true';return ea(b+('/sdf' if M is None else '/cid/'+str(int(M)))+'/cids/JSON?'+d+'&MaxRecords=12&MaxSeconds=8',c,M)
+def fO(q):
  q=q.strip()
  if not q:raise ValueError('Nombre vacio')
- if q.isdigit():return R(fP+q)
- for dh,bk,cZ in ap:
-  if q.lower()==dh.lower():return R(fP+str(bk))
- return R('name/'+ej(q))
-def eW(a,b):
+ if q.isdigit():return bc(cg+q)
+ for a,M,b in bm:
+  if q.lower()==a.lower():return bc(cg+str(M))
+ return bc('name/'+fk(q))
+def eu(a,b):
  w,x,y,z=a;v,i,j,k=b
  return(w*v-x*i-y*j-z*k,w*i+x*v+y*k-z*j,
    w*j-x*k+y*v+z*i,w*k+x*j-y*i+z*v)
-def dV(q):
- f=1/bz(sum(v*v for v in q))
- return tuple(v*f for v in q)
-def aE():
+def ev(q):
+ f=1/ay(sum(v*v for v in q));return tuple(v*f for v in q)
+def ee():
  a=(-PI/2-.3)/2
- return eW((ae(a),cg(a),0,0),
-    (ae(.25),0,0,cg(.25)))
-def bD(x,y,bs):
- u=(x-CX)/bs;v=(CY-y)/bs;d=u*u+v*v
- w=bz(1-d)if d<=.5 else .5/bz(d)
- f=1/bz(d+w*w)
- return u*f,v*f,w*f
-def cf(q,a,b):
- x,y,z=a;i,j,k=b
- dq=(1+x*i+y*j+z*k,y*k-z*j,z*i-x*k,x*j-y*i)
- if dq[0]<.000001:return q
- return dV(eW(dV(dq),q))
-def bd(q):
+ return eu((aB(a),aM(a),0,0),
+    (aB(.25),0,0,aM(.25)))
+def eG(x,y,a):
+ u=(x-CX)/a;v=(CY-y)/a;d=u*u+v*v;w=ay(1-d)if d<=.5 else .5/ay(d);f=1/ay(d+w*w);return u*f,v*f,w*f
+def fM(q,a,b):
+ x,y,z=a;i,j,k=b;c=(1+x*i+y*j+z*k,y*k-z*j,z*i-x*k,x*j-y*i)
+ if c[0]<.000001:return q
+ return ev(eu(ev(c),q))
+def fN(q):
  w,x,y,z=q
  return(1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y),
    2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x),
    2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y))
-def bm(m):
- n=len(m[fD])
+def dU(m):
+ n=len(m[A])
  if n<2 or n>40:raise ValueError('De 2 a 40 atomos')
- if any(a[0]not in aA for a in m[fD])or m[fH].get('Charge',0)not in(0,'0',None):raise ValueError('Solo neutros admitidos')
- eG=[H(m,i)for i in range(n)]
- ai=[];bF=[];bx=[];dt=set()
- for a,b,o in m[fE]:
-  s=m[fD][a][0];t=m[fD][b][0]
-  d=(1.397 if s==t==gf else .92*(el(s)[3]+el(t)[3]))if o==4 else ay(s,t,o)
-  ai.append((a,b,d,120.+30*(bo(o)-1)));dt.add((min(a,b),max(a,b)))
-  if o in(1,2,4)and s==t==gf:
-   aa=[i for i,v in eG[a]if i!=b];bb=[i for i,v in eG[b]if i!=a]
-   if aa and bb:
-    if o==1 and all(v==1 for i,v in eG[a]+eG[b]):bx.append((aa[0],a,b,bb[0],3,1.))
-    elif o in(2,4):bx.append((aa[0],a,b,bb[0],2,-1.))
- for j,ns in enumerate(eG):
-  ca=ae(aj(m,j,1)*PI/180)
-  for k in range(len(ns)):
+ if any(a[0]not in ch for a in m[A])or m[bD].get(ge,0)not in(0,'0',None):raise ValueError('Solo neutros admitidos')
+ c=[an(m,i)for i in range(n)];X=[];q=[];h=[];f=set()
+ for a,b,o in m[P]:
+  s=m[A][a][0];t=m[A][b][0];d=(1.397 if s==t==az else .92*(el(s)[3]+el(t)[3]))if o==4 else dk(s,t,o);X.append((a,b,d,120.+30*(bo(o)-1)));f.add((min(a,b),max(a,b)))
+  if o in(1,2,4)and s==t==az:
+   e=[i for i,v in c[a]if i!=b];g=[i for i,v in c[b]if i!=a]
+   if e and g:
+    if o==1 and all(v==1 for i,v in c[a]+c[b]):h.append((e[0],a,b,g[0],3,1.))
+    elif o in(2,4):h.append((e[0],a,b,g[0],2,-1.))
+ for j,p in enumerate(c):
+  u=aB(dj(m,j,1)*PI/180)
+  for k in range(len(p)):
    for l in range(k):
-    a=ns[k][0];b=ns[l][0]
+    a=p[k][0];b=p[l][0]
     if a!=b:
-     bF.append((a,j,b,ca));dt.add((min(a,b),max(a,b)))
- ce=[(1.2 if a[0]==gh else el(a[0])[3]+.9)*.78 for a in m[fD]]
- return ai,bF,bx,dt,ce
-def aN(x,ff,aD=True):
- ai,bF,bx,dt,ce=ff;n=len(ce)
- g=[0.]*len(x)if aD else None;E=0.
+     q.append((a,j,b,u));f.add((min(a,b),max(a,b)))
+ r=[(1.2 if a[0]==aA else el(a[0])[3]+.9)*.78 for a in m[A]];return X,q,h,f,r
+def br(x,C,e=True):
+ X,z,y,q,m=C;n=len(m);g=[0.]*len(x)if e else None;E=0.
  def at(i):return(x[3*i],x[3*i+1],x[3*i+2])
- def bT(i,v):
+ def bF(i,v):
   for k in range(3):g[3*i+k]+=v[k]
- def du(a,b,V,k,eY=False):
-  v=aI(at(a),at(b));d=br(v);dr=d-V
-  if eY and dr>=0:return 0.
+ def eB(a,b,g,k,h=False):
+  v=D(at(a),at(b));d=ao(v);c=d-g
+  if h and c>=0:return 0.
   if d<1e-8:raise ValueError('Atomos coinciden')
-  if aD:
-   f=bq(v,k*dr/d);bT(a,f);bT(b,bq(f,-1))
-  return .5*k*dr*dr
- for a,b,d,k in ai:E+=du(a,b,d,k)
- for a,j,b,c0 in bF:
-  u=aI(at(a),at(j));v=aI(at(b),at(j));r=br(u);s=br(v)
+  if e:
+   f=K(v,k*c/d);bF(a,f);bF(b,K(f,-1))
+  return .5*k*c*c
+ for a,b,d,k in X:E+=eB(a,b,d,k)
+ for a,j,b,w in z:
+  u=D(at(a),at(j));v=D(at(b),at(j));r=ao(u);s=ao(v)
   if min(r,s)<1e-8:raise ValueError('Enlaces degenerados')
-  u=bq(u,1/r);v=bq(v,1/s);c=dP(dA(u,v),-1,1);de=c-c0
-  E+=17.5*de*de
-  if aD:
-   ga=bq(aI(v,bq(u,c)),35*de/r);gb=bq(aI(u,bq(v,c)),35*de/s)
-   bT(a,ga);bT(b,gb);bT(j,bq(dz(ga,gb),-1))
+  u=K(u,1/r);v=K(v,1/s);c=dK(au(u,v),-1,1);h=c-w;E+=17.5*h*h
+  if e:
+   o=K(D(v,K(u,c)),35*h/r);p=K(D(u,K(v,c)),35*h/s);bF(a,o);bF(b,p);bF(j,K(aq(o,p),-1))
  def tw(t):
-  a,b,c,d,dj,fp=t
-  try:return 1.5*(1+fp*ae(dj*cG(at(a),at(b),at(c),at(d))*PI/180))
+  a,b,c,d,e,f=t
+  try:return 1.5*(1+f*aB(e*eE(at(a),at(b),at(c),at(d))*PI/180))
   except ValueError:return 0.
- for t in bx:
+ for t in y:
   E+=tw(t)
-  if aD:
+  if e:
    for i in t[:4]:
     for k in range(3):
-     j=3*i+k;dU=x[j];x[j]=dU+.0005;ep=tw(t);x[j]=dU-.0005;em=tw(t);x[j]=dU
-     g[j]+=(ep-em)*1000
+     j=3*i+k;l=x[j];x[j]=l+.0005;B=tw(t);x[j]=l-.0005;A=tw(t);x[j]=l;g[j]+=(B-A)*1000
  for a in range(n):
   for b in range(a+1,n):
-   if(a,b)not in dt:E+=du(a,b,ce[a]+ce[b],18.,True)
+   if(a,b)not in q:E+=eB(a,b,m[a]+m[b],18.,True)
  return E,g
-def do(x,ff,D,I=None,aX=0,bI=0,cT=.02):
- x=x[:];aO=[i for i in range(len(x))if i//3 not in D]
- if not aO:raise ValueError('Todos bloqueados')
- bC=time.ticks_ms();E,g=aN(x,ff);P=[(0,E)];dv=1;ez=.008;dn=None;M=None;it=0;de=0.
+def dA(x,k,G,r=None,aH=0,s=0,af=.02):
+ x=x[:];a=[i for i in range(len(x))if i//3 not in G]
+ if not a:raise ValueError('Todos bloqueados')
+ w=time.ticks_ms();E,g=br(x,k);F=[(0,E)];u=1;o=.008;h=None;c=None;b=0;t=0.
  if max(x[2::3])-min(x[2::3])<1e-6 and len(x)>6:
-  bE=x[:]
-  for i in aO:
-   if i%3==2:bE[i]+=.02*cg(i*1.7)
-  en,_=aN(bE,ff,False)
-  if en<E:x=bE;E,g=aN(x,ff)
+  e=x[:]
+  for i in a:
+   if i%3==2:e[i]+=.02*aM(i*1.7)
+  f,_=br(e,k,False)
+  if f<E:x=e;E,g=br(x,k)
  while True:
-  for i in D:
+  for i in G:
    g[3*i:3*i+3]=[0.,0.,0.]
-  sq=sum(g[i]*g[i]for i in aO);cs=bz(sq/len(aO))
-  fn=max(abs(g[i])for i in aO)
-  if I and I(x,P,cs,it,E,de):bu=gq;break
-  if cs<=cT and fn<=3*cT:bu='Convergencia local';break
-  if aX and it>=aX:bu='Limite pasos';break
-  if bI and time.ticks_diff(time.ticks_ms(),bC)>=bI:bu='Limite tiempo';break
-  ed=0.
-  if dn is not None and it%len(aO):
-   ed=max(0.,min(5.,sum(g[i]*(g[i]-dn[i])for i in aO)/max(1e-20,sum(dn[i]*dn[i]for i in aO))))
-  M=[-v+ed*d for v,d in zip(g,M)]if ed else[-v for v in g]
-  bh=False
-  for dD in range(2):
-   bM=sum(g[i]*M[i]for i in aO)
-   if dD or bM>=-.05*sq:M=[-v for v in g];bM=-sq
-   cu=min(ez,.06/max(1e-12,max(abs(M[i])for i in aO)))
+  q=sum(g[i]*g[i]for i in a);V=ay(q/len(a));z=max(abs(g[i])for i in a)
+  if r and r(x,F,V,b,E,t):j=gq;break
+  if V<=af and z<=3*af:j='Convergencia local';break
+  if aH and b>=aH:j='Limite pasos';break
+  if s and time.ticks_diff(time.ticks_ms(),w)>=s:j='Limite tiempo';break
+  n=0.
+  if h is not None and b%len(a):
+   n=max(0.,min(5.,sum(g[i]*(g[i]-h[i])for i in a)/max(1e-20,sum(h[i]*h[i]for i in a))))
+  c=[-v+n*d for v,d in zip(g,c)]if n else[-v for v in g];m=False
+  for y in range(2):
+   p=sum(g[i]*c[i]for i in a)
+   if y or p>=-.05*q:c=[-v for v in g];p=-q
+   l=min(o,.06/max(1e-12,max(abs(c[i])for i in a)))
    for _ in range(16):
-    bE=[v+cu*d for v,d in zip(x,M)]
-    try:en,_=aN(bE,ff,False)
-    except ValueError:en=1e30
-    if en<=E+.0001*cu*bM and en<E:bh=True;break
-    cu*=.5
-   if bh:break
-   ez=.004
-  if not bh:bu='Sin descenso';break
-  dn=g;x=bE;de=E-en;E,g=aN(x,ff);it+=1;ez=min(.04,cu*1.5)
-  if it%dv==0:P.append((it,E))
-  if len(P)>120:P=P[::2];dv*=2
- if P[-1][0]!=it or P[-1][1]!=E:P.append((it,E))
- return x,P,cs,bu
-def dd(m,D,I=None,aX=0,bI=0,cT=.02):
- return do([v for a in m[fD]for v in az(a)],bm(m),D,I,aX,bI,cT)
-def dp(m,D):
- fx=[]
- for a,b,o in m[fE]:
-  if o!=1 or gh in(m[fD][a][0],m[fD][b][0]):continue
-  sa,sb=m[fD][a][0],m[fD][b][0]
-  if{sa,sb}=={gf,'N'}and any(v==2 and m[fD][i][0]=='O' for i,v in H(m,a if sa==gf else b)):continue
-  if len(H(m,a))<2 or len(H(m,b))<2:continue
-  try:Y=bH(m,a,b)
+    e=[v+l*d for v,d in zip(x,c)]
+    try:f,_=br(e,k,False)
+    except ValueError:f=1e30
+    if f<=E+.0001*l*p and f<E:m=True;break
+    l*=.5
+   if m:break
+   o=.004
+  if not m:j='Sin descenso';break
+  h=g;x=e;t=E-f;E,g=br(x,k);b+=1;o=min(.04,l*1.5)
+  if b%u==0:F.append((b,E))
+  if len(F)>120:F=F[::2];u*=2
+ if F[-1][0]!=b or F[-1][1]!=E:F.append((b,E))
+ return x,F,V,j
+def fx(m,G,b=None,aH=0,c=0,af=.02):
+ return dA([v for a in m[A]for v in C(a)],dU(m),G,b,aH,c,af)
+def ex(m,G):
+ d=[]
+ for a,b,o in m[P]:
+  if o!=1 or aA in(m[A][a][0],m[A][b][0]):continue
+  e,f=m[A][a][0],m[A][b][0]
+  if{e,f}=={az,'N'}and any(v==2 and m[A][i][0]=='O' for i,v in an(m,a if e==az else b)):continue
+  if len(an(m,a))<2 or len(an(m,b))<2:continue
+  try:c=cl(m,a,b)
   except ValueError:continue
-  Y=Y-{b}
-  if Y&D:
-   Y=bH(m,b,a)-{a};a,b=b,a
-  if Y&D or not Y:continue
-  fx.append((a,b,tuple(sorted(Y))))
- return fx
-def cK(x,eZ,eP):
+  c=c-{b}
+  if c&G:
+   c=cl(m,b,a)-{a};a,b=b,a
+  if c&G or not c:continue
+  d.append((a,b,tuple(sorted(c))))
+ return d
+def fd(x,e,g):
  x=x[:]
- for(a,b,Y),bN in zip(eZ,eP):
-  if not bN:continue
-  p=tuple(x[3*a:3*a+3]);au=aS(aI(tuple(x[3*b:3*b+3]),p));co=ae(bN*PI/6);si=cg(bN*PI/6)
-  for i in Y:
-   w=aI(tuple(x[3*i:3*i+3]),p)
-   x[3*i:3*i+3]=dz(p,aT(w,au,co,si))
+ for(a,b,d),c in zip(e,g):
+  if not c:continue
+  p=tuple(x[3*a:3*a+3]);S=ag(D(tuple(x[3*b:3*b+3]),p));f=aB(c*PI/6);h=aM(c*PI/6)
+  for i in d:
+   w=D(tuple(x[3*i:3*i+3]),p);x[3*i:3*i+3]=aq(p,dH(w,S,f,h))
  return x
-def by(m,D,I=None,bR=12,aW=8,dg=.25,cT=.02):
+def fq(m,G,f=None,w=12,B=8,H=.25,af=.02):
  import random
- if bR<4 or bR>24 or not 1<=aW<=100:raise ValueError('AG invalido')
- ff=bm(m);ec=[v for a in m[fD]for v in az(a)];eZ=dp(m,D);n=len(eZ)
- if not n:raise ValueError(fM)
- bV=ec[:];bj,g=aN(ec,ff);aO=[v for i,v in enumerate(g)if i//3 not in D];P=[(0,bj,bj)];cs=bz(sum(v*v for v in aO)/len(aO));aH=False;cA=0
- def cQ(k):return int(random.random()*k)
- def bY():return tuple(cQ(12)for _ in eZ)
- def er(x,h,r,i,e,de):
-  return I and I(bV,P,cs,cA,bj,0.)
- ds=min(bR,12**min(n,2));cD=[(0,)*n]
- while len(cD)<ds:
-  bN=bY()
-  if bN not in cD:cD.append(bN)
- for fz in range(1,aW+1):
-  ab=[]
-  for bN in cD:
+ if w<4 or w>24 or not 1<=B<=100:raise ValueError('AG invalido')
+ y=dU(m);u=[v for a in m[A]for v in C(a)];s=ex(m,G);n=len(s)
+ if not n:raise ValueError(gE)
+ l=u[:];d,g=br(u,y);z=[v for i,v in enumerate(g)if i//3 not in G];F=[(0,d,d)];V=ay(sum(v*v for v in z)/len(z));p=False;q=0
+ def bu(k):return int(random.random()*k)
+ def dX():return tuple(bu(12)for _ in s)
+ def fB(x,h,r,i,e,a):
+  return f and f(l,F,V,q,d,0.)
+ o=min(w,12**min(n,2));Z=[(0,)*n]
+ while len(Z)<o:
+  j=dX()
+  if j not in Z:Z.append(j)
+ for E in range(1,B+1):
+  c=[]
+  for j in Z:
    try:
-    x,h,r,eC=do(cK(ec,eZ,bN),ff,D,er,aX=50,cT=max(.08,cT))
-    e=h[-1][1];cA+=1
+    x,h,r,t=dA(fd(u,s,j),y,G,fB,aH=50,af=max(.08,af));e=h[-1][1];q+=1
    except ValueError:continue
-   if e<bj:bj=e;bV=x;cs=r
-   if eC==gq:aH=True;break
-   ab.append((e,bN))
-  if ab or aH:P.append((fz,bj,sum(e for e,g in ab)/len(ab)if ab else None))
-  if aH:break
-  if not ab:raise ValueError('Sin conformaciones')
-  if n==1 and ds==12:break
-  ab.sort();eM=ab[:max(1,len(ab)//3)]
-  def dl():
-   return min(ab[cQ(len(ab))],ab[cQ(len(ab))])[1]
-  cD=[g for e,g in eM]
-  for _ in range(ds*20):
-   if len(cD)>=ds:break
-   a=dl();b=dl()
-   g=tuple(((a[i]if cQ(2)else b[i])+1+cQ(11))%12 if random.random()<dg else(a[i]if cQ(2)else b[i])for i in range(n))
-   if g not in cD:cD.append(g)
-  while len(cD)<ds:
-   g=bY()
-   if g not in cD:cD.append(g)
-  if I and I(bV,P,cs,cA,bj,0.):aH=True;break
- if aH:return bV,P,cs,'AG detenido'
- def ev(x,h,r,i,e,de):
-  return I and I(x,P,r,cA,e,de)
- x,h,cs,eC=do(bV,ff,D,ev,cT=cT)
- P.append((P[-1][0]+1,h[-1][1],None))
- return x,P,cs,'AG: '+eC
+   if e<d:d=e;l=x;V=r
+   if t==gq:p=True;break
+   c.append((e,j))
+  if c or p:F.append((E,d,sum(e for e,g in c)/len(c)if c else None))
+  if p:break
+  if not c:raise ValueError('Sin conformaciones')
+  if n==1 and o==12:break
+  c.sort();D=c[:max(1,len(c)//3)]
+  def es():
+   return min(c[bu(len(c))],c[bu(len(c))])[1]
+  Z=[g for e,g in D]
+  for _ in range(o*20):
+   if len(Z)>=o:break
+   a=es();b=es();g=tuple(((a[i]if bu(2)else b[i])+1+bu(11))%12 if random.random()<H else(a[i]if bu(2)else b[i])for i in range(n))
+   if g not in Z:Z.append(g)
+  while len(Z)<o:
+   g=dX()
+   if g not in Z:Z.append(g)
+  if f and f(l,F,V,q,d,0.):p=True;break
+ if p:return l,F,V,'AG detenido'
+ def fJ(x,h,r,i,e,a):
+  return f and f(x,F,r,q,e,a)
+ x,h,V,t=dA(l,y,G,fJ,af=af);F.append((F[-1][0]+1,h[-1][1],None));return x,F,V,'AG: '+t
 def ejecutar():
- import wifi_v15 as ui
- dB=M5.Lcd
- F=ui.choose
- bJ=ui.button
- dY=ui.touch
- cB=ui.flash_button
- bZ=ui.keyboard
- aQ=ui.screen
- eO=dB.fillScreen
- ak=dB.drawLine
- aM=dB.fillCircle
- eu=dB.fillRect
- cF=time.ticks_ms
- eL=time.ticks_diff
- cE=time.sleep_ms
- K=cr(6)
- J=None;D=set();cj=None;C=False
- T=aE();ci=1.
- Z=True;aP=False
- A=None;B=0;O=[];Q=''
- bQ=(0.,0.,0.);fk=40.
- G=[]
- U=None;ad=False
- cv=('Abrir','Editar','Medir','-','+','Menu')
- def ck(s,x,y,fg=cV,bg=BG,fs=None):
-  V=dB if fs is None else fs
-  V.setTextColor(fg,bg)
-  V.setTextSize(1);V.drawString(str(s),x,y)
- def db():
-  nonlocal bQ,fk
-  eV=[az(a)for a in K[fD]if Z or a[0]!=gh]
-  if not eV:eV=[az(a)for a in K[fD]]
-  bQ=tuple(sum(p[i]for p in eV)/len(eV)for i in range(3))
-  cd=max([br(aI(p,bQ))for p in eV]+[.4])
-  fk=min(50.,62./cd)
- def ah():
-  nonlocal ci,T,A,O,B,Q
-  ci=1.;T=aE();A=None;O=[];B=0;Q=''
-  db()
- def eg(x,y,xx,yy,eB,aL):
-  dx=xx-x;dy=yy-y;lo=0.;hi=1.
-  for p,q in((-dx,x-2),(dx,317-x),(-dy,y-eB-2),(dy,aL-3-y)):
+ import wifi_v15 as ui;E=M5.Lcd;I=ui.choose;cn=ui.button;eF=ui.touch;cv=ui.flash_button;eh=ui.keyboard;X=ui.screen;dT=E.fillScreen;Q=E.drawLine;bq=E.fillCircle;dz=E.fillRect;cM=time.ticks_ms;dO=time.ticks_diff;cJ=time.sleep_ms;B=dw(6);ax=None;G=set();T=None;Y=False;bP=ee();K=1.;bs=True;bt=False;L=None;N=0;O=[];H='';cD=(0.,0.,0.);dg=40.;l=[];w=None;cW=False;dI=('Abrir','Editar','Medir','-','+','Menu')
+ def U(s,x,y,d=cP,c=BG,b=None):
+  a=E if b is None else b;a.setTextColor(d,c);a.setTextSize(1);a.drawString(str(s),x,y)
+ def di():
+  nonlocal cD,dg;b=[C(a)for a in B[A]if bs or a[0]!=aA]
+  if not b:b=[C(a)for a in B[A]]
+  cD=tuple(sum(p[i]for p in b)/len(b)for i in range(3));R=max([ao(D(p,cD))for p in b]+[.4]);dg=min(50.,62./R)
+ def cI():
+  nonlocal K,bP,L,O,N,H;K=1.;bP=ee();L=None;O=[];N=0;H='';di()
+ def cY(x,y,g,h,e,f):
+  c=g-x;d=h-y;b=0.;a=1.
+  for p,q in((-c,x-2),(c,317-x),(-d,y-e-2),(d,f-3-y)):
    if p==0:
     if q<0:return None
    else:
     r=q/p
-    if p<0:lo=max(lo,r)
-    else:hi=min(hi,r)
-    if lo>hi:return None
-  return int(x+lo*dx),int(y+lo*dy),int(x+hi*dx),int(y+hi*dy)
- def dk(V,ch,S):
-  nonlocal G
-  eB=ea-ch;aL=aJ-ch;cy=CY-ch
-  eu=V.fillRect;ak=V.drawLine;aM=V.fillCircle;dI=V.drawCircle
-  eu(0,eB,320,aJ-ea,BG)
-  r=bd(T);dW=fk*ci
-  G=[];bO=[]
-  for i,a in enumerate(K[fD]):
-   if not Z and a[0]==gh:
-    G.append(None);continue
-   x,y,z=aI(az(a),bQ)
-   u=r[0]*x+r[1]*y+r[2]*z;v=r[3]*x+r[4]*y+r[5]*z;d=r[6]*x+r[7]*y+r[8]*z
-   cd=max(3,min(18,int(el(a[0])[2]*bz(ci))))
-   p=(int(CX+dW*u),int(cy-dW*v),d,cd)
-   G.append((p[0],p[1]+ch,d,cd));bO.append((d,1,i))
-  for j,(a,b,o)in enumerate(K[fE]):
-   if G[a]is not None and G[b]is not None:
-    bO.append(((G[a][2]+G[b][2])/2,0,j))
-  bO.sort()
-  for fr,fl,i in bO:
-   if fl==0:
-    a,b,o=K[fE][i];x,y,_,ra=G[a];xx,yy,_,rb=G[b];y-=ch;yy-=ch
-    dx=xx-x;dy=yy-y;d=bz(dx*dx+dy*dy)
+    if p<0:b=max(b,r)
+    else:a=min(a,r)
+    if b>a:return None
+  return int(x+b*c),int(y+b*d),int(x+a*c),int(y+a*d)
+ def ds(e,c,M):
+  nonlocal l;g=aR-c;n=bk-c;S=CY-c;T=e.fillRect;Q=e.drawLine;E=e.fillCircle;V=e.drawCircle;T(0,g,320,bk-aR,BG);r=fN(bP);J=dg*K;l=[];t=[]
+  for i,a in enumerate(B[A]):
+   if not bs and a[0]==aA:
+    l.append(None);continue
+   x,y,z=D(C(a),cD);u=r[0]*x+r[1]*y+r[2]*z;v=r[3]*x+r[4]*y+r[5]*z;d=r[6]*x+r[7]*y+r[8]*z;R=max(3,min(18,int(el(a[0])[2]*ay(K))));p=(int(CX+J*u),int(S-J*v),d,R);l.append((p[0],p[1]+c,d,R));t.append((d,1,i))
+  for j,(a,b,o)in enumerate(B[P]):
+   if l[a]is not None and l[b]is not None:
+    t.append(((l[a][2]+l[b][2])/2,0,j))
+  t.sort()
+  for gj,N,i in t:
+   if N==0:
+    a,b,o=B[P][i];x,y,_,ra=l[a];F,w,_,rb=l[b];y-=c;w-=c;h=F-x;m=w-y;d=ay(h*h+m*m)
     if d<1:continue
-    ux=-dy/d;uy=dx/d
-    ey=(0,)if o==1 else(-2,2)if o in(2,4)else(-4,0,4)
-    for k,fw in enumerate(ey):
-     u=int(round(ux*fw));v=int(round(uy*fw))
+    Z=-m/d;uy=h/d;X=(0,)if o==1 else(-2,2)if o in(2,4)else(-4,0,4)
+    for k,I in enumerate(X):
+     u=int(round(Z*I));v=int(round(uy*I))
      if o==4 and k==1:
       for f in(0.,.4,.8):
-       p=eg(x+u+dx*f,y+v+dy*f,x+u+dx*min(1.,f+.19),y+v+dy*min(1.,f+.19),eB,aL)
-       if p:ak(p[0],p[1],p[2],p[3],0xc0cddb)
+       p=cY(x+u+h*f,y+v+m*f,x+u+h*min(1.,f+.19),y+v+m*min(1.,f+.19),g,n)
+       if p:Q(p[0],p[1],p[2],p[3],0xc0cddb)
      else:
-      p=eg(x+u,y+v,xx+u,yy+v,eB,aL)
+      p=cY(x+u,y+v,F+u,w+v,g,n)
       if p:
-       ak(p[0],p[1],p[2],p[3],0xa3b7c9)
+       Q(p[0],p[1],p[2],p[3],0xa3b7c9)
        if o==1:
-        q=eg(x+u+1,y+v,xx+u+1,yy+v,eB,aL)
-        if q:ak(q[0],q[1],q[2],q[3],0x829bad)
+        q=cY(x+u+1,y+v,F+u+1,w+v,g,n)
+        if q:Q(q[0],q[1],q[2],q[3],0x829bad)
    else:
-    x,y,d,cd=G[i];y-=ch
-    if not cd+2<=x<318-cd or not eB+cd+2<=y<aL-cd-2:continue
-    s=K[fD][i][0];eJ,ex=el(s)[:2]
-    aM(x,y,cd,ex)
-    aM(x-1,y-1,max(2,cd-2),eJ)
-    if cd>=7:aM(x-cd//3,y-cd//3,2,0xffffff)
-    if i==A or i in O or i in D:dI(x,y,cd+2,eD if i in D else cI if i==A else dZ)
-    if S:
-     dN=s+str(i+1)if aP else str(i+1)
-     if ch:
-      ck(dN,min(x+cd+1,290),y-3,cV,BG,V)
-     else:ck(dN,min(x+cd+1,290),y-3)
- def bt(cn=False):
-  nonlocal U,ad
-  S=(aP or B>0)and not cn
-  if not ad:
-   ad=True
+    x,y,d,R=l[i];y-=c
+    if not R+2<=x<318-R or not g+R+2<=y<n-R-2:continue
+    s=B[A][i][0];Y,W=el(s)[:2];E(x,y,R,W);E(x-1,y-1,max(2,R-2),Y)
+    if R>=7:E(x-R//3,y-R//3,2,0xffffff)
+    if i==L or i in O or i in G:V(x,y,R+2,eQ if i in G else bl if i==L else cN)
+    if M:
+     H=s+str(i+1)if bt else str(i+1)
+     if c:
+      U(H,min(x+R+1,290),y-3,cP,BG,e)
+     else:U(H,min(x+R+1,290),y-3)
+ def bV(S=False):
+  nonlocal w,cW;b=(bt or N>0)and not S
+  if not cW:
+   cW=True
    try:
-    U=dB.newCanvas(320,aJ-ea,16,True)
-    if U is None or U.width()!=320 or U.height()!=aJ-ea:raise MemoryError()
+    w=E.newCanvas(320,bk-aR,16,True)
+    if w is None or w.width()!=320 or w.height()!=bk-aR:raise MemoryError()
    except Exception:
-    U=None;gc.collect()
-  if U is not None:
-   try:dk(U,ea,S);U.push(0,ea);return
-   except Exception:U=None;gc.collect()
-  bC=getattr(dB,'startWrite',None);eN=getattr(dB,'endWrite',None)
-  if bC is not None and eN is not None:
-   try:bC()
-   except Exception:bC=None
-  if bC is not None and eN is not None:
-   try:dk(dB,0,S)
-   finally:eN()
-  else:dk(dB,0,S)
- def aR():
-  eu(0,aJ,320,14,BG)
-  if Q:dH=Q
-  elif B:dH='Medir: %d/%d atomos'%(len(O),B)
-  elif A is not None:
-   a=K[fD][A];dH='%s%d | enlaces %g | %s'%(a[0],A+1,bf(K,A),'Bloqueado' if A in D else 'toca Editar')
-  else:dH='Arrastra: gira | toca: elige'
-  ck(dH[:48],5,192,cI if Q or B else bS)
- def cY():
-  eO(BG)
-  ck(K[ge][:31],5,4,cV)
-  f=K[fH].get(fJ)or aC(K)[0]
-  ck(('%s | %s'%(f,K[fG]))[:48],5,17,bS)
-  for i,s in enumerate(cv):bJ(s,i*53+1,205,51,32)
-  bt();aR()
+    w=None;gc.collect()
+  if w is not None:
+   try:ds(w,aR,b);w.push(0,aR);return
+   except Exception:w=None;gc.collect()
+  a=getattr(E,'startWrite',None);c=getattr(E,'endWrite',None)
+  if a is not None and c is not None:
+   try:a()
+   except Exception:a=None
+  if a is not None and c is not None:
+   try:ds(E,0,b)
+   finally:c()
+  else:ds(E,0,b)
+ def bA():
+  dz(0,bk,320,14,BG)
+  if H:b=H
+  elif N:b='Medir: %d/%d atomos'%(len(O),N)
+  elif L is not None:
+   a=B[A][L];b='%s%d | enlaces %g | %s'%(a[0],L+1,cf(B,L),'Bloqueado' if L in G else 'toca Editar')
+  else:b='Arrastra para girar'
+  U(b[:48],5,192,bl if H or N else bE)
+ def bH():
+  dT(BG);U(B[dD][:31],5,4,cP);f=B[bD].get(eK)or dh(B)[0];U(('%s | %s'%(f,B[bj]))[:48],5,17,bE)
+  for i,s in enumerate(dI):cn(s,i*53+1,205,51,32)
+  bV();bA()
  def dQ(e):
-  dH=str(e)
+  a=str(e)
   if isinstance(e,HttpError):
-   eh=e.args[0]
-   dH='PubChem HTTP '+str(eh)
-   if eh==404:dH='Sin coincidencia o estructura'
-   elif eh in(429,503):dH='PubChem ocupado; reintentar'
-  F('Aviso',[dH[:43],fF])
- def dw():
+   b=e.args[0];a='PubChem HTTP '+str(b)
+   if b==404:a='Sin coincidencia'
+   elif b in(429,503):a='PubChem ocupado'
+  I('Aviso',[a[:43],bi])
+ def bC():
   if not ui.wlan().isconnected():raise ValueError('Conecta WiFi')
- def aq():
-  if K[fG]in(fL,fK,fX):
-   return F('Descartar modelo?',[fS,gn])==1
+ def aU():
+  if B[bj]in(gf,gg,gx):
+   return I('Descartar?',[eJ,go])==1
   return True
- def aF(m):
-  nonlocal K,J,cj,C
-  K=m;J=None;D.clear();cj=None;C=False;ah()
- def aY(bk,aZ=None):
-  dw();aQ('Descargando...')
-  aF(bX(bk,aZ))
- def aU(bv,ba):
-  if not bv:raise ValueError('Sin resultados')
-  j=F(ba,[(str(p.get('Title')or 'CID '+str(p[gm]))+' '+str(p.get(fJ,'')))[:43]for p in bv])
-  if j is not None:return bv[j]
+ def cC(m):
+  nonlocal B,ax,T,Y;B=m;ax=None;G.clear();T=None;Y=False;cI()
+ def dm(M,a=None):
+  bC();X('Descargando...');cC(fm(M,a))
+ def cX(a,b):
+  if not a:raise ValueError('Sin resultados')
+  j=I(b,[(str(p[bh])+' '+str(p.get(eL)or p.get(eK,'')))[:43]for p in a])
+  if j is not None:return a[j]
   return None
- def av(dT,ba):
-  j=F(ba,[ap[i][0]+' | '+ap[i][2]for i in dT])
-  return None if j is None else dT[j]
- def cO():
-  j=F('ABRIR',['Biblioteca local','Buscar en PubChem','Nueva',fF])
+ def dJ(a,b):
+  j=I(b,[bm[i][0]+' | '+bm[i][2]for i in a]);return None if j is None else a[j]
+ def fC():
+  j=I('ABRIR',['Biblioteca local','PubChem','Nueva',bi])
   if j is None or j==3:return
   if j==0:
-   k=av(list(range(len(ap))),'BIBLIOTECA')
-   if k is not None and aq():aF(cr(k))
+   k=dJ(list(range(len(bm))),'BIBLIOTECA')
+   if k is not None and aU():cC(dw(k))
   elif j==1:
-   q=bZ('Nombre/CID',False)
+   q=eh('Nombre/CID',False)
    if not q:return
-   dw();aQ('Buscando...')
-   p=aU(ew(q),'RESULTADOS PUBCHEM')
-   if p is not None and aq():aY(p[gm],p)
+   bC();X(gn);p=cX(fO(q),gh)
+   if p is not None and aU():dm(p[bh],p)
   else:
-   k=F('ATOMO',list(cl))
-   if k is not None and aq():
-    aF(df(gi,[cm(cl[k],(0.,0.,0.))],[],bw=fL))
- def bp():
-  f,dc=aC(K);p=K[fH]
-  N=['Formula: '+str(p.get(fJ,f)),
-   'Masa: '+str(p.get('MolecularWeight','%.3f'%dc if dc is not None else '?'))+' g/mol',
-   'Atomos: %d'%len(K[fD]),
-   'Enlaces: %d'%len(K[fE]),
-   'Origen: '+K[fG]]
-  if K[fN]is not None:N.append('CID: '+str(K[fN]))
-  if p.get(fO):N.append('Familia: '+p[fO])
-  for fh,eS in(('XLogP','XLogP calc.'),('TPSA','TPSA A2'),('HBondDonorCount','Donantes H'),('HBondAcceptorCount','Aceptores H'),('RotatableBondCount','Enlaces rotables'),('Charge','Carga formal')):
-   if fh in p:N.append(eS+': '+str(p[fh]))
-  if p.get(go):
-   t='IUPAC: '+p[go]
-   N.extend(t[i:i+41]for i in range(0,len(t),41))
-  if K[fG].startswith('Modelo'):N.append('Geometria aproximada')
-  if K[fG]==fQ:N.append('H implicitos')
-  return N
- def dK():
-  k=K['key'];bk=K[fN]
-  j=F('RELACIONADAS',['Ejemplos locales','Similares (2D)',fF])
+   k=I('ATOMO',list(aQ))
+   if k is not None and aU():
+    cC(dl(gv,[aS(aQ[k],(0.,0.,0.))],[],cb=gf))
+ def ed():
+  f,a=dh(B);p=B[bD]
+  J=['Formula: '+str(p.get(eK,f)),
+   'Masa: '+str(p.get('MolecularWeight','%.3f'%a if a is not None else '?'))+' g/mol',
+   'Atomos: %d'%len(B[A]),
+   'Enlaces: %d'%len(B[P]),
+   'Origen: '+B[bj]]
+  if B[ak]is not None:J.append('CID: '+str(B[ak]))
+  if p.get(gi):J.append('Familia: '+p[gi])
+  if p.get('_match'):J.append('Conectividad: estereo no verificada')
+  for b,c in(('XLogP','XLogP calc.'),('TPSA','TPSA A2'),('HBondDonorCount','Donantes H'),('HBondAcceptorCount','Aceptores H'),('RotatableBondCount','Enlaces rotables'),(ge,'Carga formal')):
+   if b in p:J.append(c+': '+str(p[b]))
+  if p.get(gt):
+   t='IUPAC: '+p[gt];J.extend(t[i:i+41]for i in range(0,len(t),41))
+  if B[bj].startswith('Modelo'):J.append('Modelo aproximado')
+  if B[bj]==gz:J.append('H implicitos')
+  return J
+ def eb():
+  bC();X('Identificando...');p=cX(fr(B),'CONECTIVIDAD (no estereo)')
+  if p is None:return
+  a=bc(cg+str(p[bh]))
+  if not a:raise ValueError(gD)
+  p=a[0]
+  if p.get(eK)!=dh(B)[0]:raise ValueError('Formula distinta')
+  if I('ASOCIAR SIN CAMBIAR 3D?',[str(p.get(eL,p[bh]))[:43],eJ])!=0:return
+  p['_match']=True;B[bD]=p;B[ak]=p[bh];B[dD]=p.get(eL)or str(p[bh]);B[eO]=ei(p[bh])
+ def fK():
+  k=B[eO];j=I(gB,['Ejemplos locales','Similares (2D)','Contienen estructura','Subestructuras',bi])
   if j==0:
    if k is None:raise ValueError('Sin ejemplos')
-   z=av(list(dC.get(k,())),'EJEMPLOS')
-   if z is not None and aq():aF(cr(z))
-  elif j==1:
-   if bk is None:raise ValueError('Busca en PubChem')
-   dw();aQ('Buscando similitud 2D...')
-   p=aU(eq(bk),'SIMILARES (2D)')
-   if p is not None and aq():aY(p[gm])
- def dF():
+   z=dJ(list(eT.get(k,())),'EJEMPLOS')
+   if z is not None and aU():cC(dw(z))
+  elif j in(1,2,3):
+   bC();X(gn);p=cX(fA(B[ak],j-1,dR(B)if B[ak]is None else None),gB)
+   if p is not None and aU():dm(p[bh])
+ def fh():
   while True:
-   j=F('DATOS',['Propiedades','Actualizar PubChem','Descripcion PubChem','Leyenda',fF])
-   if j is None or j==4:return
-   if j==0:F(K[ge][:40],bp()+[fF])
+   j=I('DATOS',['Propiedades','Actualizar datos','Descripcion','Leyenda','Identificar','Referencia 3D',bi])
+   if j is None or j==6:return
+   if j==0:I(B[dD][:40],ed()+[bi])
    elif j==1:
-    if K[fN]is None:raise ValueError(gt)
-    dw();aQ('Consultando PubChem...')
-    bv=R(fP+str(K[fN]))
-    if bv:
-     ft=K[fH].get(fO)
-     K[fH]=bv[0]
-     if ft:K[fH][fO]=ft
-    F(gs,bp()+[fF])
+    if B[ak]is None:raise ValueError(gC)
+    bC();X('Consultando...');a=bc(cg+str(B[ak]))
+    if a:
+     B[bD].update(a[0])
+    I(gh,ed()+[bi])
    elif j==2:
-    if K[fN]is None:raise ValueError(gt)
-    dw();aQ('Descripcion...')
-    aB=eR(fP+str(K[fN])+'/description/JSON',18000)
-    N=[]
-    for p in aB['InformationList']['Information']:
-     if p.get(gg):
-      t=p[gg][:700]
-      N.extend(t[i:i+41]for i in range(0,len(t),41))
-      break
-    F(gs,(N or['Sin descripcion'])+[fF])
+    if B[ak]is None:raise ValueError(gC)
+    bC();X('Descripcion...');data=bK(cg+str(B[ak])+'/description/JSON',18000);J=[]
+    for p in data['InformationList']['Information']:
+     if p.get(gp):
+      t=p[gp][:700];J.extend(t[i:i+41]for i in range(0,len(t),41));break
+    I(gh,(J or['Sin descripcion'])+[bi])
    elif j==3:
-    aQ('ELEMENTOS')
-    for i,s in enumerate(cl):
-     x=8+(i%3)*104;y=33+(i//3)*37
-     aM(x+12,y+10,9,el(s)[0]);ck(s,x+29,y+6)
-    bJ(fR,8,205,304,32)
+    X('ELEMENTOS')
+    for i,s in enumerate(aQ):
+     x=8+(i%3)*104;y=33+(i//3)*37;bq(x+12,y+10,9,el(s)[0]);U(s,x+29,y+6)
+    cn(eM,8,205,304,32)
     while True:
-     x,y=dY()
+     x,y=eF()
      if 8<=x<312 and 205<=y<237:
-      cB(fR,8,205,304,32);break
- def L(af,ba):
-  if not af:raise ValueError('Sin atomos disponibles')
-  j=F(ba,[K[fD][i][0]+str(i+1)for i in af])
-  return None if j is None else af[j]
- def ag():
-  j=F('ENLACE',['Simple','Doble','Triple'])
-  return None if j is None else j+1
- def al(ba,cx,lo,hi):
-  j=F(ba,['Usar %.2f'%cx,'Introducir valor',fS])
+      cv(eM,8,205,304,32);break
+   elif j==4:eb()
+   elif j==5:
+    if B[ak]is None:eb()
+    if B[ak]is not None and aU():dm(B[ak])
+ def bp(a,b):
+  if not a:raise ValueError('Sin atomos')
+  j=I(b,[B[A][i][0]+str(i+1)for i in a]);return None if j is None else a[j]
+ def do():
+  j=I('ENLACE',['Simple','Doble','Triple']);return None if j is None else j+1
+ def aI(a,b,d,c):
+  j=I(a,['Usar %.2f'%b,'Otro valor',eJ])
   if j is None or j==2:return None
-  if j==0:return cx
-  v=bZ(ba,False)
+  if j==0:return b
+  v=eh(a,False)
   if not v:return None
   v=float(v.replace(',','.'))
-  if not lo<=v<=hi:raise ValueError('Valor fuera de rango')
+  if not d<=v<=c:raise ValueError('Fuera de rango')
   return v
- def ax(m,fB=None):
-  nonlocal K,J,A,O,B,Q,cj,C
-  J=K;K=m;D.clear();cj=None;C=False
-  K[fG]=fL;K[ge]=gi
-  K[fN]=None;K[fH]={};K['key']=None
-  A=fB;O=[];B=0;Q=''
-  db()
- def cL():
-  nonlocal K,J,A,B,O,Q,cj,C
-  j=F('EDITAR',['Anadir atomo','Elemento','Completar H','Borrar terminal','Crear enlace','Orden enlace','Longitud (A)','Angulo (deg)','Deshacer',fF])
+ def aW(m,a=None):
+  nonlocal B,ax,L,O,N,H,T,Y;ax=B;B=m;G.clear();T=None;Y=False;B[bj]=gf;B[dD]=gv;B[ak]=None;B[bD]={};B[eO]=None;L=a;O=[];N=0;H='';di()
+ def fi():
+  nonlocal B,ax,L,N,O,H,T,Y;j=I('EDITAR',['Anadir atomo','Elemento','Completar H','Borrar terminal','Crear enlace','Orden enlace','Longitud (A)','Angulo (deg)','Deshacer',bi])
   if j is None or j==9:return
   if j==8:
-   if J is None:raise ValueError('Nada para deshacer')
-   K=J;J=None;D.clear();cj=None;C=False;A=None;O=[];B=0;Q='';db();return
+   if ax is None:raise ValueError('Nada para deshacer')
+   B=ax;ax=None;G.clear();T=None;Y=False;L=None;O=[];N=0;H='';di();return
   if j==2:
-   m=cX(K);bl(m)
-   ax(m,A);return
-  i=A
-  if i is None:i=L(list(range(len(K[fD]))),gk)
+   m=cZ(B);dL(m);aW(m,L);return
+  i=L
+  if i is None:i=bp(list(range(len(B[A]))),gA)
   if i is None:return
-  m=cX(K)
-  ns=H(K,i)
+  m=cZ(B);f=an(B,i)
   if j==0:
-   k=F(gr,list(cl))
+   k=I(gr,list(aQ))
    if k is None:return
-   s=cl[k];o=ag()
+   s=aQ[k];o=do()
    if o is None:return
-   if not cR(m,i,o)or el(s)[5]<o:raise ValueError('Valencia: borra un H')
-   t=F('GEOMETRIA',['Ideal','Personalizar'])
+   if not bx(m,i,o)or el(s)[5]<o:raise ValueError('Valencia: borra un H')
+   t=I('GEOMETRIA',['Ideal','Personalizar'])
    if t is None:return
-   d=ay(m[fD][i][0],s,o);W=aj(m,i,o);et=None;cU=None
+   d=dk(m[A][i][0],s,o);W=dj(m,i,o);l=None;g=None
    if t==1:
-    d=al(gj,d,.5,4.)
+    d=aI(gu,d,.5,4.)
     if d is None:return
-    if ns:
-     cU=L([k for k,o in ns],gk)
-     if cU is None:return
-     W=al(fY,W,1.,180.)
+    if f:
+     g=bp([k for k,o in f],gA)
+     if g is None:return
+     W=aI(gk,W,1.,180.)
      if W is None:return
-     q=F('AZIMUT',['Automatico','0','60','90','120','180','240','300'])
+     q=I('AZIMUT',['Automatico','0','60','90','120','180','240','300'])
      if q is None:return
-     if q:et=(0,60,90,120,180,240,300)[q-1]
-   k=bG(m,i,s,o,d,W,et,cU)
-   ax(m,k)
+     if q:l=(0,60,90,120,180,240,300)[q-1]
+   k=ck(m,i,s,o,d,W,l,g);aW(m,k)
   elif j==1:
-   k=F(gr,list(cl))
+   k=I(gr,list(aQ))
    if k is None:return
-   s=cl[k]
-   if bf(m,i)>el(s)[5]:raise ValueError(fI)
-   m[fD][i]=cm(s,az(m[fD][i]));ax(m,i)
+   s=aQ[k]
+   if cf(m,i)>el(s)[5]:raise ValueError(eN)
+   m[A][i]=aS(s,C(m[A][i]));aW(m,i)
   elif j==3:
-   if len(ns)>1:raise ValueError('Solo terminales')
-   if len(m[fD])==1:raise ValueError('Minimo un atomo')
-   m[fD].pop(i)
-   m[fE]=[(a-(a>i),b-(b>i),o)for a,b,o in m[fE]if i!=a and i!=b]
-   ax(m,None)
+   if len(f)>1:raise ValueError('Solo terminales')
+   if len(m[A])==1:raise ValueError('Minimo un atomo')
+   m[A].pop(i);m[P]=[(a-(a>i),b-(b>i),o)for a,b,o in m[P]if i!=a and i!=b];aW(m,None)
   elif j==4:
-   aw=L([k for k in range(len(m[fD]))if k!=i and k not in[v for v,o in ns]],'ATOMO 2')
-   if aw is None:return
-   o=ag()
+   e=bp([k for k in range(len(m[A]))if k!=i and k not in[v for v,o in f]],'ATOMO 2')
+   if e is None:return
+   o=do()
    if o is None:return
-   if not cR(m,i,o)or not cR(m,aw,o):raise ValueError(fI)
-   if len(m[fE])>=aK:raise ValueError('Limite enlaces')
-   m[fE].append((i,aw,o));ax(m,i)
+   if not bx(m,i,o)or not bx(m,e,o):raise ValueError(eN)
+   if len(m[P])>=cO:raise ValueError('Limite enlaces')
+   m[P].append((i,e,o));aW(m,i)
   elif j in(5,6):
-   aw=L([v for v,o in ns],'ENLAZADO')
-   if aw is None:return
+   e=bp([v for v,o in f],'ENLAZADO')
+   if e is None:return
    if j==5:
-    o=ag()
+    o=do()
     if o is None:return
-    for fA,(a,b,dU)in enumerate(m[fE]):
-     if(a==i and b==aw)or(a==aw and b==i):
-      if not cR(m,i,o,dU)or not cR(m,aw,o,dU):raise ValueError(fI)
-      m[fE][fA]=(a,b,o);break
+    for n,(a,b,h)in enumerate(m[P]):
+     if(a==i and b==e)or(a==e and b==i):
+      if not bx(m,i,o,h)or not bx(m,e,o,h):raise ValueError(eN)
+      m[P][n]=(a,b,o);break
    else:
-    d=br(aI(az(m[fD][i]),az(m[fD][aw])))
-    v=al(gj,d,.5,4.)
+    d=ao(D(C(m[A][i]),C(m[A][e])));v=aI(gu,d,.5,4.)
     if v is None:return
-    cN(m,i,aw,v)
-   ax(m,i)
+    fy(m,i,e,v)
+   aW(m,i)
   elif j==7:
-   a=L([v for v,o in ns],'EXTREMO 1')
+   a=bp([v for v,o in f],'EXTREMO 1')
    if a is None:return
-   c=L([v for v,o in ns if v!=a],'EXTREMO 2')
+   c=bp([v for v,o in f if v!=a],'EXTREMO 2')
    if c is None:return
-   d=cW(az(m[fD][a]),az(m[fD][i]),az(m[fD][c]))
-   v=al(fY,d,1.,180.)
+   d=cR(C(m[A][a]),C(m[A][i]),C(m[A][c]));v=aI(gk,d,1.,180.)
    if v is None:return
-   bK(m,a,i,c,v);ax(m,i)
- def bP():
-  nonlocal B,O,Q
-  j=F('MEDIR ATOMOS',['Distancia (2)','Angulo (3)','Diedro (4)','Terminar'])
+   eZ(m,a,i,c,v);aW(m,i)
+ def fv():
+  nonlocal N,O,H;j=I('MEDIR ATOMOS',['Distancia (2)','Angulo (3)','Diedro (4)','Terminar'])
   if j is None:return
-  B=(2,3,4,0)[j];O=[];Q=''
- def fC(x,y):
-  nonlocal A,O,Q
-  ac=[]
-  for i,p in enumerate(G):
+  N=(2,3,4,0)[j];O=[];H=''
+ def fX(x,y):
+  nonlocal L,O,H;a=[]
+  for i,p in enumerate(l):
    if p is None:continue
-   xx,yy,z,r=p
-   d=(x-xx)**2+(y-yy)**2
-   if d<=(r+5)**2:ac.append((0 if d<=r*r else 1,-z if d<=r*r else d,d,i))
-  if not ac:
-   A=None;Q='';return
-  ac.sort()
-  i=ac[0][3]
-  if B:
-   if len(O)>=B:O=[]
+   c,e,z,r=p;d=(x-c)**2+(y-e)**2
+   if d<=(r+5)**2:a.append((0 if d<=r*r else 1,-z if d<=r*r else d,d,i))
+  if not a:
+   L=None;H='';return
+  a.sort();i=a[0][3]
+  if N:
+   if len(O)>=N:O=[]
    if i in O:return
-   O.append(i);A=i;Q=''
-   if len(O)==B:
-    eb=[az(K[fD][k])for k in O]
-    if B==2:Q='Distancia: %.3f A'%br(aI(*eb))
-    elif B==3:Q='Angulo: %.2f grados'%cW(*eb)
-    else:Q='Diedro: %.2f grados'%cG(*eb)
-  else:A=i;Q=''
- def dS():
-  if cj is None:raise ValueError(fU)
-  P=cj[2];e0=P[0][1];ef=P[-1][1];cp=len(P[0])==3
-  eO(BG)
-  if cp:ck('AG: Mejor',8,5,dZ);ck('Media',102,5,cI)
-  else:ck(fT,8,5)
-  ck('Inicial %.3g | Final %.3g'%(e0,ef),8,22,cI)
-  lo=min(p[1]for p in P);hi=max(max(v for v in p[1:]if v is not None)for p in P);fb=max(1e-9,hi-lo)
-  ak(31,40,31,168,bS);ak(31,168,309,168,bS)
+   O.append(i);L=i;H=''
+   if len(O)==N:
+    b=[C(B[A][k])for k in O]
+    if N==2:H='Distancia: %.3f A'%ao(D(*b))
+    elif N==3:H='Angulo: %.2f grados'%cR(*b)
+    else:H='Diedro: %.2f grados'%eE(*b)
+  else:L=i;H=''
+ def dZ():
+  if T is None:raise ValueError(gy)
+  F=T[2];h=F[0][1];i=F[-1][1];b=len(F[0])==3;dT(BG)
+  if b:U('AG: Mejor',8,5,cN);U('Media',102,5,bl)
+  else:U(gs,8,5)
+  U('Inicial %.3g | Final %.3g'%(h,i),8,22,bl);f=min(p[1]for p in F);e=max(max(v for v in p[1:]if v is not None)for p in F);d=max(1e-9,e-f);Q(31,40,31,168,bE);Q(31,168,309,168,bE)
   for k in range(5):
-   y=40+k*32;ck('%.2g'%(hi-fb*k/4),2,y,bS)
-   ak(31,y,309,y,0x24384a)
-  for cC in range(1,3 if cp else 2):
-   bc=None
-   for p in P:
-    if cC>=len(p)or p[cC]is None:continue
-    x=31+int(277*p[0]/max(1,P[-1][0]));y=168-int(128*(p[cC]-lo)/fb)
-    fg=cI if cC==2 else dZ
-    if bc:ak(bc[0],bc[1],x,y,fg)
-    else:aM(x,y,2,fg)
-    bc=(x,y)
-  ck(('AG | ' if cp else '%d pasos | '%P[-1][0])+'RMS %.3g'%cj[3],8,178)
-  ck(cj[4],8,191,cI)
-  bJ(fR,8,205,304,32)
+   y=40+k*32;U('%.2g'%(e-d*k/4),2,y,bE);Q(31,y,309,y,0x24384a)
+  for a in range(1,3 if b else 2):
+   g=None
+   for p in F:
+    if a>=len(p)or p[a]is None:continue
+    x=31+int(277*p[0]/max(1,F[-1][0]));y=168-int(128*(p[a]-f)/d);c=bl if a==2 else cN
+    if g:Q(g[0],g[1],x,y,c)
+    else:bq(x,y,2,c)
+    g=(x,y)
+  U(('AG | ' if b else '%d pasos | '%F[-1][0])+'RMS %.3g'%T[3],8,178);U(T[4],8,191,bl);cn(eM,8,205,304,32)
   while True:
-   x,y=dY()
+   x,y=eF()
    if 8<=x<312 and 205<=y<237:
-    cB(fR,8,205,304,32);return
- def di(cp=False):
-  nonlocal K,J,cj,C,Q,B,O
-  if len(K[fD])>40:raise ValueError('Maximo 40 atomos')
-  if not K[fE]:raise ValueError('Sin enlaces para optimizar')
-  if cp:
-   n=len(dp(K,D))
-   if not n:raise ValueError(fM)
-   cD=al('POBLACION',12,4,24)
-   if cD is None:return
-   eQ=al('GENERACIONES',8,1,100)
-   if eQ is None:return
-   fv=al('MUTACION %',25,0,100)
-   if fv is None:return
+    cv(eM,8,205,304,32);return
+ def fE(aX=False):
+  nonlocal B,ax,T,Y,H,N,O
+  if len(B[A])>40:raise ValueError('Maximo 40 atomos')
+  if not B[P]:raise ValueError('Sin enlaces para optimizar')
+  if aX:
+   n=len(ex(B,G))
+   if not n:raise ValueError(gE)
+   Z=aI('POBLACION',12,4,24)
+   if Z is None:return
+   dY=aI('GENERACIONES',8,1,100)
+   if dY is None:return
+   eo=aI('MUTACION %',25,0,100)
+   if eo is None:return
   else:
-   eo=F('MINIMO LOCAL',['Continuo','Rapido 120','Preciso 2000',fS])
-   if eo is None or eo==3:return
-  cT=al('TOL. RMS',.02,.001,.1)
-  if cT is None:return
-  am=cX(K);dM=[a[0]for a in K[fD]];lg=cF()
-  B=0;O=[];cY()
-  def bU(x):
-   return[(s,x[3*i],x[3*i+1],x[3*i+2])for i,s in enumerate(dM)]
-  def bW():
-   bJ('PAUSA',8,205,304,32)
-  bW()
-  def cc(x,h,cs,it,e,de):
-   nonlocal lg,Q
-   M5.update();cE(1)
+   bM=I('MINIMO LOCAL',['Continuo','Rapido 120','Preciso 2000',eJ])
+   if bM is None or bM==3:return
+  af=aI('TOL. RMS',.02,.001,.1)
+  if af is None:return
+  bQ=cZ(B);fV=[a[0]for a in B[A]];lg=cM();N=0;O=[];bH()
+  def dG(x):
+   return[(s,x[3*i],x[3*i+1],x[3*i+2])for i,s in enumerate(fV)]
+  def dM():
+   cn('PAUSA',8,205,304,32)
+  dM()
+  def et(x,h,V,b,e,c):
+   nonlocal lg,H;M5.update();cJ(1)
    if M5.Touch.getCount():
     p=M5.Touch.getTouchPointRaw(0)
     if p[1]>=205:
-     while M5.Touch.getCount():M5.update();cE(10)
-     cB('PAUSA',8,205,304,32)
-     ee=F('EN PAUSA',[gn,'Finalizar'])
-     if ee==1:return True
-     cY();bW()
-   eU=cF()
-   if eL(eU,lg)>140:
-    K[fD]=bU(x)
-    Q=('AG %d | E %.3g'%(it,e))if cp else('%d E %.3g dE %.1g RMS %.2g'%(it,e,de,cs))
-    bt(True);aR();lg=eU
+     while M5.Touch.getCount():M5.update();cJ(10)
+     cv('PAUSA',8,205,304,32);d=I('EN PAUSA',[go,'Finalizar'])
+     if d==1:return True
+     bH();dM()
+   a=cM()
+   if dO(a,lg)>140:
+    B[A]=dG(x);H=('AG %d | E %.3g'%(b,e))if aX else('%d E %.3g dE %.1g RMS %.2g'%(b,e,c,V));bV(True);bA();lg=a
    return False
   try:
-   if cp:x,h,cs,eC=by(am,D,cc,int(cD),int(eQ),fv/100,cT)
-   else:x,h,cs,eC=dd(am,D,cc,(0,120,2000)[eo],0,cT)
-  except Exception:K=am;Q='';raise
-  K[fD]=bU(x);K[fG]=fK
-  J=am;cj=(am[fD],K[fD][:],h,cs,eC)
-  C=False;Q='E %.3g > %.3g'%(h[0][1],h[-1][1])
-  dS()
- def aG():
-  nonlocal C,Q
-  j=F(fT,['Local','Global (AG)','Bloquear/liberar','Liberar todos','Grafica','Inicial/final',fF])
-  if j in(0,1):di(j==1)
+   if aX:x,h,V,bv=fq(bQ,G,et,int(Z),int(dY),eo/100,af)
+   else:x,h,V,bv=fx(bQ,G,et,(0,120,2000)[bM],0,af)
+  except Exception:B=bQ;H='';raise
+  B[A]=dG(x);B[bj]=gg;ax=bQ;T=(bQ[A],B[A][:],h,V,bv);Y=False;H='E %.3g > %.3g'%(h[0][1],h[-1][1]);dZ()
+ def fD():
+  nonlocal Y,H;j=I(gs,['Local','Global (AG)','Bloquear/liberar','Liberar todos','Grafica','Inicial/final',bi])
+  if j in(0,1):fE(j==1)
   elif j==2:
-   if A is None:raise ValueError('Selecciona un atomo')
-   if A in D:D.remove(A)
-   else:D.add(A)
-   Q='%d atomos bloqueados'%len(D)
-  elif j==3:D.clear();Q=''
-  elif j==4:dS()
+   if L is None:raise ValueError('Selecciona un atomo')
+   if L in G:G.remove(L)
+   else:G.add(L)
+   H='%d atomos bloqueados'%len(G)
+  elif j==3:G.clear();H=''
+  elif j==4:dZ()
   elif j==5:
-   if cj is None:raise ValueError(fU)
-   C=not C;K[fD]=cj[0 if C else 1][:]
-   K[fG]=fX if C else fK
-   Q='Inicial E %.3g'%cj[2][0][1]if C else 'Final E %.3g'%cj[2][-1][1]
- def fm():
-  nonlocal Z,aP
-  j=F('OPCIONES',['Datos','Derivados','H: '+('visibles' if Z else 'ocultos'),'Etiquetas: '+('ON' if aP else 'OFF'),'Reset vista','Salir','Energia'])
-  if j==0:dF()
-  elif j==1:dK()
-  elif j==2:Z=not Z;ah()
-  elif j==3:aP=not aP
-  elif j==4:ah()
-  elif j==5 and aq():return True
-  elif j==6:aG()
+   if T is None:raise ValueError(gy)
+   Y=not Y;B[A]=T[0 if Y else 1][:];B[bj]=gx if Y else gg;H='Inicial E %.3g'%T[2][0][1]if Y else 'Final E %.3g'%T[2][-1][1]
+ def fw():
+  nonlocal bs,bt;j=I('OPCIONES',['Datos','Derivados','H: '+('visibles' if bs else 'ocultos'),'Etiquetas: '+('ON' if bt else 'OFF'),'Reset vista','Salir','Energia'])
+  if j==0:fh()
+  elif j==1:fK()
+  elif j==2:bs=not bs;cI()
+  elif j==3:bt=not bt
+  elif j==4:cI()
+  elif j==5 and aU():return True
+  elif j==6:fD()
   return False
- ah();cY()
+ cI();bH()
  while True:
-  be=False;bc=None;ao=None;cn=False;cz=False
-  cb=cF()
+  cF=False;g=None;cc=None;S=False;cs=False;ej=cM()
   while True:
    M5.update()
    if M5.Touch.getCount():
     p=M5.Touch.getTouchPointRaw(0);x,y=p[0],p[1]
-    if not be:
-     be=True
+    if not cF:
+     cF=True
      if 205<=y<237 and 0<=x<318:
       k=x//53
-      while M5.Touch.getCount():M5.update();cE(15)
-      cB(cv[k],k*53+1,205,51,32)
+      while M5.Touch.getCount():M5.update();cJ(15)
+      cv(dI[k],k*53+1,205,51,32)
       try:
-       if k==0:cO()
-       elif k==1:cL()
-       elif k==2:bP()
-       elif k==3:ci=max(.45,ci/1.25)
-       elif k==4:ci=min(3.,ci*1.25)
-       elif fm():U=None;gc.collect();return True
+       if k==0:fC()
+       elif k==1:fi()
+       elif k==2:fv()
+       elif k==3:K=max(.45,K/1.25)
+       elif k==4:K=min(3.,K*1.25)
+       elif fw():w=None;gc.collect();return True
       except Exception as e:dQ(e)
-      cY();break
-     if 0<=x<320 and ea<=y<aJ:
-      ao=(x,y);bc=bD(x,y,80)
-    elif bc is not None:
-     if not cn and(x-ao[0])**2+(y-ao[1])**2>=16:cn=True
-     if cn:
-      bL=bD(x,y,80)
-      if bL!=bc:
-       T=cf(T,bc,bL);bc=bL;cz=True
-     eU=cF()
-     if cz and eL(eU,cb)>=30:
-      cb=eU;bt(True);cz=False
-   elif be:
-    if bc is not None:
-     if cn:bt()
+      bH();break
+     if 0<=x<320 and aR<=y<bk:
+      cc=(x,y);g=eG(x,y,80)
+    elif g is not None:
+     if not S and(x-cc[0])**2+(y-cc[1])**2>=16:S=True
+     if S:
+      dc=eG(x,y,80)
+      if dc!=g:
+       bP=fM(bP,g,dc);g=dc;cs=True
+     bO=cM()
+     if cs and dO(bO,ej)>=30:
+      ej=bO;bV(True);cs=False
+   elif cF:
+    if g is not None:
+     if S:bV()
      else:
-      try:fC(*ao)
-      except Exception as e:dQ(e);cY()
-      bt();aR()
-    be=False;bc=None;ao=None;cn=False;cz=False
-   cE(5)
+      try:fX(*cc)
+      except Exception as e:dQ(e);bH()
+      bV();bA()
+    cF=False;g=None;cc=None;S=False;cs=False
+   cJ(5)
