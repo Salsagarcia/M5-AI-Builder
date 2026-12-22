@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 49,
+  "revision": 50,
   "applications": [
     {
       "name": "prueba_github",
@@ -165,10 +165,10 @@
     },
     {
       "name": "m5_moleculas_core2",
-      "version": "0.3",
+      "version": "0.4",
       "path": "apps/m5_moleculas_core2.py",
-      "sha256": "6d6860f6e70c24582270f2f0eaa026c05a1aafa3a81ed20d18251e37718d8199",
-      "bytes": 32606
+      "sha256": "5366e5c3b2623c0b2ef7f38d6e7e9869b47768335454f6dc9ef9985982422a18",
+      "bytes": 32690
     }
   ]
 }
