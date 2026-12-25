@@ -33,3 +33,11 @@ La V0.1 usa Safari y una app Whisper existente; no instala ni distribuye una app
 
 ## Validación
 Pruebas de escritorio: captura simulada por bloques y pausa/reanudación, WAV de 16 kHz mono, transferencia byte por byte de un audio de más de 3 MB, escritura UTF-8, actualización de estados, paginación, bloqueo de sobrescritura y rutas fuera de la carpeta, y rechazo de recepción incompleta. Pendiente: verificar micrófono, altavoz, WiFi directo, Safari y Whisper reales en el Core2/iPhone.
+
+
+## Actualización V0.2: volumen y audio continuo
+- En Mis notas > Reproducir WAV aparecen VOL − y VOL + (0–100 %, de 10 en 10). El volumen elegido se mantiene durante la sesión de Notas de voz y el volumen general del Core2 se restaura al salir del reproductor.
+- La reproducción usa dos bloques PCM en la cola del altavoz y un tercero de lectura anticipada. La captura también rellena primero la cola del micrófono antes de escribir en la SD.
+- Indicador «Cortes de cola»: cuenta los vaciados detectados de la cola de reproducción. Al guardar una grabación nueva, se advierte si se detectó un vaciado de la cola del micrófono. Son indicadores, no mediciones acústicas.
+- Para separar problemas de captura y reproducción, descarga el mismo WAV mediante Safari y escúchalo en Archivos del iPhone. Si allí se oye bien, el problema está probablemente en el reproductor. Si también tiene cortes, estaban ya en el archivo. Las notas guardadas con la V0.1 son compatibles y no se modifican.
+- Pruebas simuladas: orden PCM exacto, lectura lenta, final parcial, cancelación, volumen y restauración del volumen general, WAV, pausa/reanudación y sincronización. Falta prueba física.
