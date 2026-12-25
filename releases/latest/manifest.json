@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 51,
+  "revision": 52,
   "applications": [
     {
       "name": "prueba_github",
@@ -172,10 +172,10 @@
     },
     {
       "name": "m5_notas_voz_core2",
-      "version": "0.1",
+      "version": "0.2",
       "path": "apps/m5_notas_voz_core2.py",
-      "sha256": "0b5ab6f33e3b357a519f4880bff49f4245fc31cb87d23909290c7a3e58ca57f9",
-      "bytes": 25154
+      "sha256": "031200ba75944b56a78aaf7ffcf61a154c6a41c191c34c5b1a55e1fcbae9d82f",
+      "bytes": 30270
     }
   ]
 }
