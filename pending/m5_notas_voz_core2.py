@@ -1,4 +1,4 @@
-# Notas de voz V0.1 - M5Stack Core2. WAV y TXT en SD, sincronizacion local.
+# Notas de voz V0.2 - M5Stack Core2. WAV y TXT en SD, sincronizacion local.
 import os, time, gc, struct, M5
 
 ROOT='/sd/NotasVoz'
@@ -62,16 +62,17 @@ def wav_size(p):
     return n
 
 def capture(name,on_tick):
-    # Queue two buffers so SD writes overlap recording. Never reuse an
-    # outstanding buffer. Stop only after queued blocks are drained.
+    # Two native capture slots and a spare. Refill before writing to SD.
     mount()
     if occupied(name):raise ValueError('Nombre ya utilizado')
     dest=path(name,'.wav');tmp=dest+'.part'
     mic=M5.Mic
     speaker=M5.Speaker
     running=bool(getattr(speaker,'isRunning',lambda:False)())
-    buffers=[bytearray(BLOCK),bytearray(BLOCK)]
-    count=0;pending=[];stopping=False;paused=False;gap=False;started=False;err=None
+    buffers=[bytearray(BLOCK),bytearray(BLOCK),bytearray(BLOCK)]
+    count=0;scheduled=0;pending=[];free=[0,1,2]
+    stopping=False;paused=False;gap=0;started=False;err=None
+    limit=MAX_SECONDS*RATE*2
     try:
         if running:speaker.end()
         if not mic.begin():raise ValueError('No inicia microfono')
@@ -79,10 +80,17 @@ def capture(name,on_tick):
         with open(tmp,'wb') as f:
             if f.write(wav_header(0))!=44:raise OSError('Cabecera WAV')
             try:
-                # The native queue reports 0, 1 or 2 pending buffers.
-                for i in range(2):
-                    if not mic.record(buffers[i],RATE,False):raise ValueError('Fallo microfono')
-                    pending.append(i)
+                def fill_queue():
+                    nonlocal scheduled,stopping
+                    while free and len(pending)<2 and not stopping and not paused:
+                        if scheduled+BLOCK>limit:
+                            stopping=True;break
+                        i=free.pop(0)
+                        if not mic.record(buffers[i],RATE,False):
+                            free.append(i);raise ValueError('Fallo microfono')
+                        pending.append(i);scheduled+=BLOCK
+                        if scheduled>=limit:stopping=True
+                fill_queue()
                 last=time.ticks_ms()
                 while pending or not stopping:
                     M5.update()
@@ -92,30 +100,30 @@ def capture(name,on_tick):
                     if not pending:
                         if stopping:break
                         if paused:time.sleep_ms(10);continue
-                        for i in range(2):
-                            if not mic.record(buffers[i],RATE,False):raise ValueError('Fallo microfono')
-                            pending.append(i)
-                        last=time.ticks_ms()
+                        fill_queue();last=time.ticks_ms()
                     queued=mic.isRecording()
                     if queued>len(pending) or queued<0:raise ValueError('Cola microfono')
-                    if queued<len(pending):
-                        completed=len(pending)-queued
-                        if completed==2 and not stopping and not paused:gap=True
-                        for _ in range(completed):
-                            i=pending.pop(0)
+                    completed=len(pending)-queued
+                    if completed:
+                        # Keep completed buffers until their contents reach SD.
+                        if queued==0 and not stopping and not paused:gap+=1
+                        done=pending[:completed]
+                        del pending[:completed]
+                        fill_queue()
+                        for i in done:
                             if f.write(buffers[i])!=BLOCK:raise OSError('Escritura microSD')
                             count+=BLOCK
-                            if count+len(pending)*BLOCK>=MAX_SECONDS*RATE*2:stopping=True
-                            if not stopping and not paused:
-                                if not mic.record(buffers[i],RATE,False):raise ValueError('Fallo microfono')
-                                pending.append(i)
+                            free.append(i)
+                            fill_queue()
                         last=time.ticks_ms()
                     elif time.ticks_diff(time.ticks_ms(),last)>3000:raise ValueError('Microfono sin respuesta')
-                    time.sleep_ms(5)
+                    else:
+                        # Resume while a last block from PAUSE is still active.
+                        fill_queue()
+                    time.sleep_ms(3)
             except Exception as e:
                 err=e
             finally:
-                # Stop native capture before buffers can be freed.
                 mic.end();started=False
                 if count:
                     f.seek(0)
@@ -380,37 +388,147 @@ def serve(ui,direct=False):
         gc.collect()
 
 
+# Local volume in percent. Reset only when app is relaunched.
+_play_volume=50
+
+def stream_audio(f,sp,total,on_tick):
+    # Preserve references to both native queued buffers. Read the next block
+    # while the hardware is playing, instead of waiting for silence to read.
+    pending=[]
+    sent=0;done=0;gaps=0;nextbuf=None
+    canceled=False
+    def read_next():
+        return f.read(min(BLOCK,total-sent)) if sent<total else b''
+    def enqueue(buf):
+        nonlocal sent
+        if not buf or len(buf)%2:raise OSError('WAV incompleto')
+        if not sp.playRaw(buf,RATE,False,1,0,False):raise ValueError('Error al reproducir')
+        pending.append(buf);sent+=len(buf)
+    def queue_count():
+        q=sp.isPlaying(0)
+        if isinstance(q,bool) or q<0 or q>2:
+            raise ValueError('Firmware sin contador de cola de audio')
+        return q
+    def cleanup():
+        # stop is asynchronous; hold buffers until the native task releases them.
+        try:
+            if sp.isPlaying(0):sp.stop(0)
+            start=time.ticks_ms()
+            while sp.isPlaying(0):
+                if time.ticks_diff(time.ticks_ms(),start)>1000:
+                    sp.end();break
+                time.sleep_ms(3)
+        except Exception:
+            sp.end()
+    try:
+        if queue_count():raise ValueError('Canal de audio ocupado')
+        first=read_next()
+        if len(first)!=min(BLOCK,total):raise OSError('WAV incompleto')
+        # Prefetch second block before starting playback.
+        second=f.read(min(BLOCK,total-len(first))) if total>len(first) else b''
+        if len(second)!=min(BLOCK,total-len(first)):raise OSError('WAV incompleto')
+        enqueue(first)
+        if second:enqueue(second)
+        del first,second
+        last=time.ticks_ms()
+        def reap():
+            nonlocal done,gaps,last
+            q=queue_count()
+            if q>len(pending):raise ValueError('Cola altavoz')
+            completed=len(pending)-q
+            if completed:
+                for _ in range(completed):done+=len(pending.pop(0))
+                last=time.ticks_ms()
+                if q==0 and done<total:gaps+=1
+        while pending:
+            reap()
+            if on_tick(done,gaps):
+                canceled=True;break
+            # Refill first with a prefetched block whenever a slot frees.
+            while len(pending)<2 and sent<total:
+                if nextbuf is None:
+                    nextbuf=read_next()
+                    reap() # SD may have blocked until the last native slot drained.
+                if len(nextbuf)!=min(BLOCK,total-sent):raise OSError('WAV incompleto')
+                enqueue(nextbuf);nextbuf=None
+            # Prepare one more block while both slots are occupied.
+            if len(pending)==2 and sent<total and nextbuf is None:
+                nextbuf=read_next()
+                if len(nextbuf)!=min(BLOCK,total-sent):raise OSError('WAV incompleto')
+            if pending and time.ticks_diff(time.ticks_ms(),last)>3000:raise ValueError('Altavoz sin respuesta')
+            time.sleep_ms(3)
+        if not canceled and done!=total:raise OSError('Reproduccion incompleta')
+        return gaps,canceled
+    finally:
+        if pending:cleanup()
+
 def play(name,ui):
-    p=path(name,'.wav');wav_size(p)
+    global _play_volume
+    p=path(name,'.wav');total=wav_size(p)
     sp=M5.Speaker
-    running=bool(sp.isRunning())
+    running=bool(sp.isRunning());old_volume=sp.getVolume()
+    lcd=M5.Lcd
     ui.screen('Reproduciendo '+name)
+    ui.button('VOL -',8,116,90,44)
+    ui.button('VOL +',222,116,90,44)
     ui.button('DETENER',8,204,304,30)
-    def stopped():
+    held=False;action=0;pressed_at=0;shown=-1;shown_gap=-1
+    def setvol():
+        sp.setVolume((_play_volume*255+50)//100)
+        lcd.fillRect(100,115,120,45,0x172333)
+        lcd.setTextSize(2);lcd.setTextColor(0xffffff,0x172333)
+        lcd.drawString(str(_play_volume)+'%',122,128)
+    def on_tick(n,gaps):
+        global _play_volume
+        nonlocal held,action,pressed_at,shown,shown_gap
         M5.update()
-        if M5.Touch.getCount():
-            pt=M5.Touch.getTouchPointRaw(0)
-            return 8<=pt[0]<312 and 204<=pt[1]<234
+        now=time.ticks_ms()
+        pressed=bool(M5.Touch.getCount())
+        if pressed and not held and action==0:
+            pt=M5.Touch.getTouchPointRaw(0);x,y=pt[0],pt[1]
+            if 116<=y<160 and 8<=x<98:
+                action=1;ui.button('VOL -',8,116,90,44,0x168447)
+            elif 116<=y<160 and 222<=x<312:
+                action=2;ui.button('VOL +',222,116,90,44,0x168447)
+            elif 204<=y<234 and 8<=x<312:
+                action=3;ui.button('DETENER',8,204,304,30,0x168447)
+            if action:pressed_at=now
+        held=pressed
+        if action and time.ticks_diff(now,pressed_at)>=200:
+            if action==3:return True
+            _play_volume=max(0,min(100,_play_volume+(-10 if action==1 else 10)))
+            setvol()
+            if action==1:ui.button('VOL -',8,116,90,44)
+            else:ui.button('VOL +',222,116,90,44)
+            action=0
+        sec=n//(RATE*2)
+        if sec!=shown:
+            shown=sec
+            lcd.fillRect(8,48,304,60,0x172333)
+            ui.text(dur(sec)+' / '+dur(total/(RATE*2)),8,56)
+            lcd.fillRect(8,84,304,12,0x30445a)
+            if n:lcd.fillRect(8,84,min(304,n*304//total),12,0x36b37e)
+        if gaps!=shown_gap:
+            shown_gap=gaps
+            lcd.fillRect(8,172,304,18,0x172333)
+            ui.text('Cortes de cola: '+str(gaps),8,172)
         return False
     try:
         if not running and not sp.begin():raise ValueError('No inicia altavoz')
+        setvol()
+        # Clear the selection touch, but before playback starts.
+        while M5.Touch.getCount():M5.update();time.sleep_ms(10)
         with open(p,'rb') as f:
             f.seek(44)
-            while True:
-                buf=f.read(BLOCK)
-                if not buf or stopped():break
-                if not sp.playRaw(buf,RATE,False,1,0,False):raise ValueError('Error al reproducir')
-                start=time.ticks_ms()
-                while sp.isPlaying():
-                    if stopped():return
-                    if time.ticks_diff(time.ticks_ms(),start)>3000:raise ValueError('Altavoz sin respuesta')
-                    time.sleep_ms(5)
+            gaps,canceled=stream_audio(f,sp,total,on_tick)
     finally:
-        sp.stop()
-        if not running:sp.end()
+        sp.setVolume(old_volume)
+        if not running and sp.isRunning():sp.end()
+        elif running and not sp.isRunning():sp.begin();sp.setVolume(old_volume)
         while M5.Touch.getCount():M5.update();time.sleep_ms(15)
-        ui.flash_button('DETENER',8,204,304,30)
         gc.collect()
+    if not canceled or gaps:
+        ui.choose('REPRODUCCION',[('Detenida' if canceled else 'Audio terminado'),'Cortes de cola: '+str(gaps),'Volver'])
 
 def ejecutar():
     import wifi_v15 as ui
@@ -441,7 +559,7 @@ def ejecutar():
                 lcd.fillRect(8,94,304,88,0x172333)
                 text(dur(seconds),24,103,bg=0x172333,size=4)
                 text('PCM 16 kHz | SD | max 10 min',12,152,0x9badc3,0x172333)
-                if gap:text('Posible salto de audio',12,174,0xfbbf24,0x172333)
+                if gap:text('Cortes de captura: '+str(gap),12,174,0xfbbf24,0x172333)
                 last[0]=n
             pressed=bool(M5.Touch.getCount())
             if pressed and not held[0]:
@@ -467,7 +585,8 @@ def ejecutar():
         while M5.Touch.getCount():M5.update();time.sleep_ms(15)
         ui.flash_button('GUARDAR',158,204,154,30)
         notify('Guardada: '+name+' '+dur(seconds))
-        if err or gap:notify('Audio parcial o posible salto')
+        if err:notify('Audio parcial: '+str(err))
+        if gap:notify('Cortes de captura: '+str(gap))
     def detail(name):
         while True:
             haswav=exists(path(name,'.wav'));hastxt=exists(path(name,'.txt'))
@@ -506,7 +625,7 @@ def ejecutar():
                     if exists(p):os.remove(p)
                 sync();return
     while True:
-        j=ui.choose('NOTAS DE VOZ V0.1',['Nueva grabacion','Mis notas','Sincronizar WiFi','Salir'])
+        j=ui.choose('NOTAS DE VOZ V0.2',['Nueva grabacion','Mis notas','Sincronizar WiFi','Salir'])
         if j is None or j==3:return True
         try:
             mount()
