@@ -1,4 +1,4 @@
-# Notas de voz V0.2 - M5Stack Core2. WAV y TXT en SD, sincronizacion local.
+# Notas de voz V0.3 - M5Stack Core2. WAV y TXT en SD, sincronizacion local.
 import os, time, gc, struct, M5
 
 ROOT='/sd/NotasVoz'
@@ -390,8 +390,28 @@ def serve(ui,direct=False):
 
 # Local volume in percent. Reset only when app is relaunched.
 _play_volume=50
+MAX_VOLUME=300
 
-def stream_audio(f,sp,total,on_tick):
+def volume_step(value,direction):
+    # Fine adjustment at normal levels; above 100%, 25% boost steps.
+    step=25 if (value>100 or (value==100 and direction>0)) else 10
+    return max(0,min(MAX_VOLUME,value+direction*step))
+
+def pcm_boost(buf,percent):
+    # Digital gain only for playback; signed little-endian 16 bit samples.
+    if percent<=100:return buf
+    out=bytearray(buf)
+    for i in range(0,len(out),2):
+        v=out[i] | (out[i+1]<<8)
+        if v>=32768:v-=65536
+        v=(v*percent)//100
+        if v>32767:v=32767
+        elif v<-32768:v=-32768
+        out[i]=v & 255
+        out[i+1]=(v>>8) & 255
+    return out
+
+def stream_audio(f,sp,total,on_tick,volume=None):
     # Preserve references to both native queued buffers. Read the next block
     # while the hardware is playing, instead of waiting for silence to read.
     pending=[]
@@ -402,6 +422,7 @@ def stream_audio(f,sp,total,on_tick):
     def enqueue(buf):
         nonlocal sent
         if not buf or len(buf)%2:raise OSError('WAV incompleto')
+        if volume is not None:buf=pcm_boost(buf,volume())
         if not sp.playRaw(buf,RATE,False,1,0,False):raise ValueError('Error al reproducir')
         pending.append(buf);sent+=len(buf)
     def queue_count():
@@ -474,10 +495,13 @@ def play(name,ui):
     ui.button('DETENER',8,204,304,30)
     held=False;action=0;pressed_at=0;shown=-1;shown_gap=-1
     def setvol():
-        sp.setVolume((_play_volume*255+50)//100)
+        sp.setVolume((min(100,_play_volume)*255+50)//100)
         lcd.fillRect(100,115,120,45,0x172333)
         lcd.setTextSize(2);lcd.setTextColor(0xffffff,0x172333)
         lcd.drawString(str(_play_volume)+'%',122,128)
+        if _play_volume>100:
+            lcd.setTextSize(1);lcd.setTextColor(0xfbbf24,0x172333)
+            lcd.drawString('REFUERZO',122,148)
     def on_tick(n,gaps):
         global _play_volume
         nonlocal held,action,pressed_at,shown,shown_gap
@@ -496,7 +520,7 @@ def play(name,ui):
         held=pressed
         if action and time.ticks_diff(now,pressed_at)>=200:
             if action==3:return True
-            _play_volume=max(0,min(100,_play_volume+(-10 if action==1 else 10)))
+            _play_volume=volume_step(_play_volume,-1 if action==1 else 1)
             setvol()
             if action==1:ui.button('VOL -',8,116,90,44)
             else:ui.button('VOL +',222,116,90,44)
@@ -520,7 +544,7 @@ def play(name,ui):
         while M5.Touch.getCount():M5.update();time.sleep_ms(10)
         with open(p,'rb') as f:
             f.seek(44)
-            gaps,canceled=stream_audio(f,sp,total,on_tick)
+            gaps,canceled=stream_audio(f,sp,total,on_tick,lambda:_play_volume)
     finally:
         sp.setVolume(old_volume)
         if not running and sp.isRunning():sp.end()
@@ -625,7 +649,7 @@ def ejecutar():
                     if exists(p):os.remove(p)
                 sync();return
     while True:
-        j=ui.choose('NOTAS DE VOZ V0.2',['Nueva grabacion','Mis notas','Sincronizar WiFi','Salir'])
+        j=ui.choose('NOTAS DE VOZ V0.3',['Nueva grabacion','Mis notas','Sincronizar WiFi','Salir'])
         if j is None or j==3:return True
         try:
             mount()
