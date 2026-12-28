@@ -1,4 +1,4 @@
-# Reacciones quimicas V0.2 - laboratorio educativo M5Stack Core2
+# Reacciones quimicas V0.3 - laboratorio educativo M5Stack Core2
 import M5,os,json,time,math,gc
 ROOT='/sd/M5Chem'
 LIMIT=40
@@ -87,7 +87,19 @@ TEMPLATES=[
  ('Etanol','C C O',[(0,1,1),(1,2,1)]),('Acido acetico','C C O O',[(0,1,1),(1,2,2),(1,3,1)]),
  ('Acetato de etilo','C C O O C C',[(0,1,1),(1,2,2),(1,3,1),(3,4,1),(4,5,1)]),
  ('Metanol','C O',[(0,1,1)]),('Acetato de metilo','C C O O C',[(0,1,1),(1,2,2),(1,3,1),(3,4,1)]),
- ('Oxigeno','O O',[(0,1,2)])]
+ ('Oxigeno','O O',[(0,1,2)]),
+ ('Metano','C',[]),('Metanal','C O',[(0,1,2)]),
+ ('Acido formico','C O O',[(0,1,2),(0,2,1)]),
+ ('Etanal','C C O',[(0,1,1),(1,2,2)]),
+ ('Propeno','C C C',[(0,1,2),(1,2,1)]),
+ ('Propano','C C C',[(0,1,1),(1,2,1)]),
+ ('Propan-2-ol','C C C O',[(0,1,1),(1,2,1),(1,3,1)]),
+ ('Propanona','C C C O',[(0,1,1),(1,2,1),(1,3,2)]),
+ ('Propan-1-ol','C C C O',[(0,1,1),(1,2,1),(2,3,1)]),
+ ('Propanal','C C C O',[(0,1,1),(1,2,1),(2,3,2)]),
+ ('Acido propanoico','C C C O O',[(0,1,1),(1,2,1),(2,3,2),(2,4,1)]),
+ ('Formiato de metilo','C O O C',[(0,1,2),(0,2,1),(2,3,1)]),
+ ('Formiato de etilo','C O O C C',[(0,1,2),(0,2,1),(2,3,1),(3,4,1)])]
 def preset(k):
     n,text,b=TEMPLATES[k];ss=text.split();b=b[:];a=[]
     for i,s in enumerate(ss):a.append((s,1.35*i,.35*(i%2),0.))
@@ -138,7 +150,28 @@ RULES=[
  ('Hidrolisis ester metilo','Hidrolisis',[(10,1),(0,1)],[(7,1),(9,1)],'Transformacion inversa idealizada'),
  ('Hidratacion CO2','Inorganica',[(1,1),(0,1)],[(2,1)],'Equilibrio acuoso; especiacion no modelada'),
  ('Deshidratacion carbonico','Inorganica',[(2,1)],[(1,1),(0,1)],'Equilibrio acuoso; especiacion no modelada'),
- ('Formacion de agua','Inorganica',[(3,2),(11,1)],[(0,2)],'Ecuacion global, no procedimiento experimental')]
+ ('Formacion de agua','Inorganica',[(3,2),(11,1)],[(0,2)],'Ecuacion global, no procedimiento experimental'),
+ ('Deshidratacion etanol','Eliminacion',[(6,1)],[(4,1),(0,1)],'Depende del medio; no es espontanea por defecto'),
+ ('Hidratacion propeno','Adicion',[(16,1),(0,1)],[(18,1)],'Producto regioselectivo idealizado'),
+ ('Hidrogenacion propeno','Adicion',[(16,1),(3,1)],[(17,1)],'Ecuacion global; depende de las condiciones'),
+ ('Deshidratacion propan-2-ol','Eliminacion',[(18,1)],[(16,1),(0,1)],'Depende del medio'),
+ ('Deshidratacion propan-1-ol','Eliminacion',[(20,1)],[(16,1),(0,1)],'Depende del medio'),
+ ('Oxidacion metanol','Oxidacion',[(9,2),(11,1)],[(13,2),(0,2)],'Oxidacion parcial idealizada; selectividad abierta'),
+ ('Oxidacion etanol','Oxidacion',[(6,2),(11,1)],[(15,2),(0,2)],'Oxidacion parcial idealizada; selectividad abierta'),
+ ('Oxidacion etanal','Oxidacion',[(15,2),(11,1)],[(7,2)],'Ecuacion global'),
+ ('Oxidacion metanal','Oxidacion',[(13,2),(11,1)],[(14,2)],'Ecuacion global'),
+ ('Oxidacion propan-2-ol','Oxidacion',[(18,2),(11,1)],[(19,2),(0,2)],'Oxidacion parcial idealizada'),
+ ('Oxidacion propan-1-ol','Oxidacion',[(20,2),(11,1)],[(21,2),(0,2)],'Oxidacion parcial idealizada'),
+ ('Oxidacion propanal','Oxidacion',[(21,2),(11,1)],[(22,2)],'Ecuacion global'),
+ ('Reduccion etanal','Reduccion',[(15,1),(3,1)],[(6,1)],'Ecuacion global; condiciones no modeladas'),
+ ('Reduccion propanona','Reduccion',[(19,1),(3,1)],[(18,1)],'Ecuacion global; condiciones no modeladas'),
+ ('Reduccion propanal','Reduccion',[(21,1),(3,1)],[(20,1)],'Ecuacion global; condiciones no modeladas'),
+ ('Esterificacion formiato metilo','Esterificacion',[(14,1),(9,1)],[(23,1),(0,1)],'Equilibrio; rendimiento no estimado'),
+ ('Hidrolisis formiato metilo','Hidrolisis',[(23,1),(0,1)],[(14,1),(9,1)],'Equilibrio; especiacion no modelada'),
+ ('Esterificacion formiato etilo','Esterificacion',[(14,1),(6,1)],[(24,1),(0,1)],'Equilibrio; rendimiento no estimado'),
+ ('Hidrolisis formiato etilo','Hidrolisis',[(24,1),(0,1)],[(14,1),(6,1)],'Equilibrio; especiacion no modelada'),
+ ('Combustion metano','Combustion',[(12,1),(11,2)],[(1,1),(0,2)],'Balance global completo idealizado'),
+ ('Combustion etanol','Combustion',[(6,1),(11,3)],[(1,2),(0,3)],'Balance global completo idealizado')]
 def tally(parts):
     d={}
     for m,c in parts:
@@ -150,17 +183,25 @@ def rule_eq(r):
     if tally(left)!=tally(right):raise ValueError('Regla no balanceada')
     return left,right
 
-def candidates(rows,family=None):
+def identify(m):
+    for i in range(len(TEMPLATES)):
+        if same(m,preset(i)):return i
+    return None
+
+def inventory(rows):
     avail={};models={}
     for row in rows:
         if row['role']!='Reactivo':continue
         m=row['mol']
         if status(m)!='Valencias completas':continue
-        for i in range(len(TEMPLATES)):
-            if same(m,preset(i)):
-                avail[i]=avail.get(i,0)+row['mol_n']
-                if i not in models:models[i]=m
-                break
+        i=identify(m)
+        if i is not None:
+            avail[i]=avail.get(i,0)+row['mol_n']
+            if i not in models:models[i]=m
+    return avail,models
+
+def candidates(rows,family=None):
+    avail,models=inventory(rows)
     results=[]
     for r in RULES:
         if family and r[1]!=family:continue
@@ -171,6 +212,38 @@ def candidates(rows,family=None):
             lim=[TEMPLATES[i][0] for i,c in r[2] if abs(avail[i]/c-extent)<1e-8]
             results.append({'name':r[0],'family':r[1],'left':l,'right':p,'extent':extent,'limit':lim,'note':r[4],'unused':[TEMPLATES[i][0] for i in avail if i not in [k for k,c in r[2]]]})
     return results
+
+def missing_rules(rows,family=None):
+    avail,_=inventory(rows);out=[]
+    for r in RULES:
+        if family and r[1]!=family:continue
+        missing=[TEMPLATES[i][0] for i,c in r[2] if not avail.get(i,0)]
+        if missing and len(missing)<len(r[2]):out.append((r,missing))
+    return out
+
+MASS={'H':1.008,'C':12.011,'N':14.007,'O':15.999,'F':18.998,'Cl':35.45,'Br':79.904,'I':126.904,'S':32.06,'P':30.974,'B':10.81,'Si':28.085}
+def molar_mass(m):
+    return sum(MASS[a[0]] for a in m['atoms'])
+
+def grouped(parts):
+    out=[]
+    for m,c in parts:
+        for i,(old,n) in enumerate(out):
+            if same(m,old):
+                out[i]=(old,n+c);break
+        else:out.append((m,c))
+    return out
+
+def same_species(left,right):
+    l=grouped(left);r=grouped(right)
+    return len(l)==len(r) and all(any(c==d and same(m,n) for n,d in r) for m,c in l)
+
+def residuals(r,rows,fraction):
+    out=[]
+    for m,n in grouped([(x['mol'],x['mol_n']) for x in rows if x['role']=='Reactivo']):
+        used=sum(c*r['extent']*fraction for x,c in r['left'] if same(x,m))
+        out.append((m,max(0.,n-used)))
+    return out
 
 def equation(parts):return ' + '.join((str(c)+' ' if c!=1 else '')+formula(m) for m,c in parts)
 
@@ -201,7 +274,10 @@ def split(m):
             for j,o in v[todo.pop()]:
                 if j not in seen:seen.add(j);todo.append(j)
         left-=seen;ids=sorted(seen);mp={i:k for k,i in enumerate(ids)}
-        out.append(model('Producto '+str(len(out)+1),[m['atoms'][i] for i in ids],[(mp[i],mp[j],o) for i,j,o in m['bonds'] if i in seen and j in seen]))
+        part=model('Producto '+str(len(out)+1),[m['atoms'][i] for i in ids],[(mp[i],mp[j],o) for i,j,o in m['bonds'] if i in seen and j in seen])
+        k=identify(part)
+        part['name']=TEMPLATES[k][0] if k is not None else 'Sin identificar '+formula(part)
+        out.append(part)
     return out
 
 def edit_bond(m,i,j,o):
@@ -213,7 +289,7 @@ def edit_bond(m,i,j,o):
     return new
 
 # Public compound reference, not a reaction prediction. Only known graphs are queried.
-ONLINE_NAMES=('water','carbon%20dioxide','carbonic%20acid','hydrogen','ethene','ethane','ethanol','acetic%20acid','ethyl%20acetate','methanol','methyl%20acetate','oxygen')
+ONLINE_NAMES=('water','carbon%20dioxide','carbonic%20acid','hydrogen','ethene','ethane','ethanol','acetic%20acid','ethyl%20acetate','methanol','methyl%20acetate','oxygen','methane','formaldehyde','formic%20acid','acetaldehyde','propene','propane','isopropanol','acetone','1-propanol','propanal','propionic%20acid','methyl%20formate','ethyl%20formate')
 def online_reference(m):
     import requests
     k=None
@@ -298,7 +374,9 @@ def ejecutar():
         if j==0:
             allm=shared()
             if not allm:raise ValueError('Guarda una molecula en Mol V0.5')
-        elif j==1:allm=[preset(i) for i in range(len(TEMPLATES))]
+        elif j==1:
+            k=ui.choose('MOLECULAS',[t[0] for t in TEMPLATES])
+            return None if k is None else preset(k)
         else:return None
         k=ui.choose('MOLECULAS',[m['name']+' '+formula(m) for m in allm])
         return None if k is None else allm[k]
@@ -319,6 +397,7 @@ def ejecutar():
         while True:
             opts=['Ver 3D','Abrir Mol 3D','Guardar SD','Referencia PubChem']
             if r is not None:opts.append('Datos de viabilidad')
+            opts.append('Ficha: '+formula(m))
             opts.append('Volver')
             p=ui.choose(m['name'],opts)
             if p is None or p==len(opts)-1:return
@@ -326,7 +405,8 @@ def ejecutar():
             elif p==1:launch_molecule(m,ui)
             elif p==2:save_mol(m);msg('Guardada',formula(m))
             elif p==3:reference(m)
-            elif p==4:msg('VIABILIDAD','Regla local compatible' if r['family']!='Manual' else 'Solo validacion estructural','Rendimiento real: sin datos','Selectividad: sin datos','Limitante: '+','.join(r['limit']))
+            elif p==4 and r is not None:msg('VIABILIDAD','Regla local compatible' if r['family']!='Manual' else 'Solo validacion estructural','Rendimiento real: sin datos','Selectividad: sin datos','Limitante: '+','.join(r['limit']))
+            elif p==len(opts)-2:msg('FICHA',m['name'],formula(m),'Masa molar %.3f g/mol'%molar_mass(m),status(m))
     def components():
         while True:
             k=ui.choose('COMPONENTES',['Anadir componente']+[r['role'][:3]+' '+r['mol']['name']+' %.3g mol'%r['mol_n'] for r in rows])
@@ -354,7 +434,7 @@ def ejecutar():
                 if x:cond[keys[k]]=x
     def detail(r):
         while True:
-            n=ui.choose(r['name'],['Ecuacion y balance','Productos y cantidad teorica','Reactivos 3D','Termodinamica y cinetica','Etapas globales (3D)','Guardar reaccion','Encadenar producto','Volver'])
+            n=ui.choose(r['name'],['Ecuacion y balance','Productos y cantidad teorica','Reactivos 3D','Termodinamica y cinetica','Etapas globales (3D)','Guardar reaccion','Encadenar producto','Volver','Balance de cantidades'])
             if n is None or n==7:return
             if n==0:msg('BALANCE',equation(r['left']),'=> '+equation(r['right']),'Atomos conservados','Modelo neutro; cargas no ionicas',r['note'],'No consumidos: '+(','.join(r['unused']) or 'sin coincidencias extra'))
             elif n==1:
@@ -379,6 +459,18 @@ def ejecutar():
                 if j is not None:viewer(combine(r['left'] if j==0 else r['right']),ui)
             elif n==5:
                 write(fresh('r'),{'reaction':r,'conditions':cond,'components':rows});msg('Guardada','Historial microSD')
+            elif n==8:
+                f=num('Conversion supuesta % (0-100)',0,100)
+                if f is None:continue
+                f/=100
+                lines=['Conversion supuesta %.1f%%'%(f*100),'No es rendimiento predicho']
+                for m,c in grouped(r['right']):
+                    q=c*r['extent']*f
+                    lines.append('P %.4g mol %.4g g %s'%(q,q*molar_mass(m),formula(m)))
+                # Saved history restores the corresponding input rows.
+                for m,q in residuals(r,rows,f):
+                    lines.append('R %.4g mol %.4g g %s'%(q,q*molar_mass(m),formula(m)))
+                msg('P: productos R: sobrantes',*lines)
             elif n==6:
                 j=ui.choose('ENCADENAR',[m['name'] for m,c in r['right']])
                 if j is not None:
@@ -393,7 +485,15 @@ def ejecutar():
             if k is None:return
             family=families[k]
         options=candidates(rows,family)
-        if not options:msg('Sin regla local','No implica reaccion imposible','Prueba otros reactivos o edicion');return
+        if not options:
+            hints=missing_rules(rows,family)
+            if hints:
+                k=ui.choose('FALTAN REACTIVOS',[x[0][0] for x in hints])
+                if k is not None:
+                    r,missing=hints[k];l,p=rule_eq(r)
+                    msg('REACTIVOS NECESARIOS',equation(l)+' => '+equation(p),*['Falta '+x for x in missing])
+            else:msg('Sin regla local','No implica reaccion imposible','Consulta catalogo o edicion')
+            return
         k=ui.choose('CANDIDATAS',[r['name']+' | regla' for r in options])
         if k is not None:detail(options[k])
     def manual():
@@ -419,19 +519,34 @@ def ejecutar():
                 k=ui.choose('PASOS MANUALES',['Paso '+str(i)+' '+status(v) for i,v in enumerate(stages)])
                 if k is not None:viewer(stages[k],ui)
             elif j==4:
-                products=split(m)
                 if status(m)!='Valencias completas':msg('No validado',status(m));continue
-                if tally(parts)!=tally([(p,1) for p in products]):raise ValueError('Balance incorrecto')
-                extent=min(r['mol_n'] for r in rows if r['role']=='Reactivo')
-                detail({'name':'Transformacion manual','family':'Manual','left':parts,'right':[(p,1) for p in products],'extent':extent,'limit':['Manual 1:1'],'note':'Valencias OK; viabilidad no demostrada','unused':[]})
+                products=split(m)
+                right=grouped([(p,1) for p in products]);left=grouped(parts)
+                if tally(left)!=tally(right):raise ValueError('Balance incorrecto')
+                if same_species(left,right):
+                    msg('Sin transformacion','Los reactivos siguen iguales','Cambia los enlaces o usa prediccion');continue
+                extent=min(sum(x['mol_n'] for x in rows if x['role']=='Reactivo' and same(x['mol'],a))/c for a,c in left)
+                detail({'name':'Transformacion manual','family':'Manual','left':left,'right':right,'extent':extent,'limit':['Modelo manual'],'note':'Valencias OK; viabilidad no demostrada','unused':[]})
     def history():
         fs=sorted(f for f in os.listdir(ROOT) if f.startswith('r') and f.endswith('.json') and f[1:-5].isdigit())
         if not fs:msg('Historial vacio');return
         k=ui.choose('HISTORIAL',fs)
         if k is not None:
-            v=read(fs[k]);cond.update(v['conditions']);rows[:]=v['components'];detail(v['reaction'])
+            v=read(fs[k]);r=v['reaction']
+            if r['family']=='Manual' and same_species(r['left'],r['right']):
+                msg('Sin transformacion','Historial previo sin cambios','No es una reaccion validada');return
+            cond.update(v['conditions']);rows[:]=v['components'];detail(r)
+    def catalog():
+        families=sorted(set(r[1] for r in RULES))
+        k=ui.choose('CATALOGO',families)
+        if k is None:return
+        rr=[r for r in RULES if r[1]==families[k]]
+        k=ui.choose('ECUACIONES LOCALES',[r[0] for r in rr])
+        if k is None:return
+        r=rr[k];l,p=rule_eq(r)
+        msg(r[0],equation(l),'=> '+equation(p),*[str(c)+' '+m['name'] for m,c in l+p],r[4])
     while True:
-        j=ui.choose('REACCIONES V0.2',['Componentes (%d)'%len(rows),'Prediccion automatica','Elegir tipo reaccion','Edicion manual','Condiciones','Historial SD','Salir'])
+        j=ui.choose('REACCIONES V0.3',['Componentes (%d)'%len(rows),'Prediccion automatica','Elegir tipo reaccion','Manual: cambiar enlaces','Condiciones','Historial SD','Salir','Catalogo de reacciones'])
         if j is None or j==6:return True
         try:
             if j==0:components()
@@ -440,5 +555,7 @@ def ejecutar():
             elif j==3:manual()
             elif j==4:conditions()
             elif j==5:history()
+            elif j==7:catalog()
         except Exception as e:msg('Aviso',str(e)[:43])
         gc.collect()
+
