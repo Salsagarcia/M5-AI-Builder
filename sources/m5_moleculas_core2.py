@@ -1,4 +1,4 @@
-# Moleculas 3D V0.4 - interactive educational molecular editor, Core2.
+# Moleculas 3D V0.5 - interactive educational molecular editor, Core2.
 import M5,time,math,gc,json
 BG=0x101b2c
 WHITE=0xffffff
@@ -43,7 +43,7 @@ def cross(a,b):return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[
 def norm(a):return sqrt(dot(a,a))
 def unit(a):
   d=norm(a)
-  if d<1e-8:raise ValueError('Vectores coincidentes')
+  if d<1e-8:raise ValueError('Vectores iguales')
   return mul(a,1/d)
 def clamp(v,a,b):return min(b,max(a,v))
 def angle(a,b,c):
@@ -121,7 +121,7 @@ def direction(m,i,d,theta=None,phi=None,reference=None):
   return best
 def attach(m,i,s,o=1,d=None,theta=None,phi=None,reference=None):
   if len(m['atoms'])>=MAX_ATOMS or len(m['bonds'])>=MAX_BONDS:raise ValueError('Limite molecular')
-  if not room(m,i,o) or el(s)[5]<o:raise ValueError('Valencia excedida')
+  if not room(m,i,o) or el(s)[5]<o:raise ValueError('Valencia')
   if d is None:d=length_for(m['atoms'][i][0],s,o)
   if theta is None:theta=ideal_angle(m,i,o)
   v=direction(m,i,d,theta,phi,reference)
@@ -245,7 +245,7 @@ def get(path,limit=12000,sdf=False,query=None):
         found=chunk.find(b'\nM  END')
         end=len(data)-len(tail)+found+7
       data.extend(part)
-      if len(data)>limit:raise ValueError('Respuesta grande')
+      if len(data)>limit:raise ValueError('Limite HTTP')
       if sdf and found>=0:return bytes(data[:end]).decode('utf-8')
     if sdf:return bytes(data).decode('utf-8')
     return json.loads(bytes(data).decode('utf-8'))
@@ -262,7 +262,7 @@ def parse_sdf(text):
   lines=text.splitlines()
   if len(lines)<5 or 'V2000' not in lines[3]:raise ValueError('SDF no V2000')
   n=int(lines[3][:3]);b=int(lines[3][3:6])
-  if not 1<=n<=MAX_ATOMS or not 0<=b<=MAX_BONDS:raise ValueError('Max. 120 atomos/180 enlaces')
+  if not 1<=n<=MAX_ATOMS or not 0<=b<=MAX_BONDS:raise ValueError('120 at./180 enl.')
   if len(lines)<4+n+b+1:raise ValueError('SDF incompleto')
   atoms=[];bonds=[];seen=set()
   for line in lines[4:4+n]:
@@ -273,7 +273,7 @@ def parse_sdf(text):
     a=int(line[:3])-1;c=int(line[3:6])-1;o=int(line[6:9])
     if not 0<=a<n or not 0<=c<n or a==c or o not in (1,2,3,4):raise ValueError('Enlace no admitido')
     pair=(min(a,c),max(a,c))
-    if pair in seen:raise ValueError('Enlace repetido')
+    if pair in seen:raise ValueError('Repetido')
     seen.add(pair);bonds.append((a,c,o))
   if not any(l.startswith('M  END') for l in lines[4+n+b:]):raise ValueError('SDF sin final')
   return atoms,bonds
@@ -501,7 +501,7 @@ def global_search(m,locked,callback=None,popsize=12,generations=8,mutation=.25,t
   import random
   if popsize<4 or popsize>24 or not 1<=generations<=100:raise ValueError('AG invalido')
   ff=forcefield(m);base=[v for a in m['atoms'] for v in pos(a)];rot=rotors(m,locked);n=len(rot)
-  if not n:raise ValueError('Sin enlaces rotables libres')
+  if not n:raise ValueError('Sin rotables libres')
   best=base[:];bestE,g=energy(base,ff);free=[v for i,v in enumerate(g) if i//3 not in locked];hist=[(0,bestE,bestE)];rms=sqrt(sum(v*v for v in free)/len(free));stopped=False;evals=0
   def rand(k):return int(random.random()*k)
   def genotype():return tuple(rand(12) for _ in rot)
@@ -547,6 +547,36 @@ def global_search(m,locked,callback=None,popsize=12,generations=8,mutation=.25,t
   hist.append((hist[-1][0]+1,h[-1][1],None))
   return x,hist,rms,'AG: '+res
 
+# Shared neutral graph library. The handoff file is data, never Python.
+CHEM='/sd/M5Chem'
+def chem_root():
+  import os,core_payload
+  if not core_payload.mount_sd():raise ValueError('Monta SD')
+  try:os.mkdir(CHEM)
+  except OSError:pass
+  return os
+def chem_load(p):
+  with open(CHEM+'/'+p) as f:m=json.loads(f.read(16001))
+  aa=m['atoms'];bb=m['bonds'];v=set()
+  if not 1<=len(aa)<=MAX_ATOMS or len(bb)>MAX_BONDS:raise ValueError('Error')
+  for s,x,y,z in aa:
+    if s not in ELEMENTS or not all(-1000<=i<=1000 for i in (x,y,z)):raise ValueError('Atomo invalido')
+  for a,b,o in bb:
+    q=(min(a,b),max(a,b))
+    if type(a)!=int or type(b)!=int or not 0<=a<len(aa) or not 0<=b<len(aa) or a==b or o not in (1,2,3,4) or q in v:raise ValueError('Enlace invalido')
+    v.add(q)
+  return model(str(m['name'])[:32],[tuple(a) for a in aa],[tuple(b) for b in bb],source='Modelo editado')
+def chem_save(m):
+  os=chem_root()
+  if m['props'].get('Charge',0) not in (0,'0',None):raise ValueError('Solo neutras')
+  files=os.listdir(CHEM);i=1
+  while 'm%d.json'%i in files:i+=1
+  p=CHEM+'/m%d'%i
+  with open(p+'.tmp','w') as f:json.dump({'name':m['name'],'atoms':m['atoms'],'bonds':m['bonds']},f)
+  os.rename(p+'.tmp',p+'.json')
+def chem_files():
+  os=chem_root()
+  return sorted(f for f in os.listdir(CHEM) if f.startswith('m') and f.endswith('.json') and f[1:-5].isdigit())
 def ejecutar():
   import wifi_v15 as ui
   lcd=M5.Lcd
@@ -564,6 +594,9 @@ def ejecutar():
   diff=time.ticks_diff
   sleep=time.sleep_ms
   mol=preset(6)
+  try:
+    os=chem_root();mol=chem_load('abrir.json');os.remove(CHEM+'/abrir.json')
+  except Exception:pass
   previous=None;locked=set();opt=None;initial_on=False
   orientation=initial_view();zoom=1.
   hydrogen=True;labels=False
@@ -693,11 +726,11 @@ def ejecutar():
     if isinstance(e,HttpError):
       code=e.args[0]
       msg='PubChem HTTP '+str(code)
-      if code==404:msg='Sin coincidencia'
+      if code==404:msg='Sin resultado'
       elif code in (429,503):msg='PubChem ocupado'
     choose('Aviso',[msg[:43],'Volver'])
   def wifi():
-    if not ui.wlan().isconnected():raise ValueError('Conecta WiFi')
+    if not ui.wlan().isconnected():raise ValueError('WiFi requerido')
   def confirm():
     if mol['source'] in ('Modelo editado','Modelo relajado','Modelo inicial'):
       return choose('Descartar?',['Cancelar','Continuar'])==1
@@ -717,7 +750,7 @@ def ejecutar():
     j=choose(title,[PRESETS[i][0]+' | '+PRESETS[i][2] for i in items])
     return None if j is None else items[j]
   def open_menu():
-    j=choose('ABRIR',['Biblioteca local','PubChem','Nueva','Volver'])
+    j=choose('ABRIR',['Biblioteca local','PubChem','Nueva','Volver','Compartidas','Guardar SD'])
     if j is None or j==3:return
     if j==0:
       k=choose_preset(list(range(len(PRESETS))),'BIBLIOTECA')
@@ -728,6 +761,11 @@ def ejecutar():
       wifi();screen('Buscando...')
       p=choose_prop(search(q),'PUBCHEM')
       if p is not None and confirm():online_load(p['CID'],p)
+    elif j==4:
+      files=chem_files();k=choose('MICROSD',[chem_load(f)['name'] for f in files])
+      if k is not None and confirm():load_new(chem_load(files[k]))
+    elif j==5:
+      m=clone(mol);n=keyboard('Nombre',False);m['name']=n or mol['name'];chem_save(m);choose('Guardada',['Volver'])
     else:
       k=choose('ATOMO',list(ELEM))
       if k is not None and confirm():
@@ -872,7 +910,7 @@ def ejecutar():
       k=choose('ELEMENTO',list(ELEM))
       if k is None:return
       s=ELEM[k]
-      if valence(m,i)>el(s)[5]:raise ValueError('Valencia excedida')
+      if valence(m,i)>el(s)[5]:raise ValueError('Valencia')
       m['atoms'][i]=atom(s,pos(m['atoms'][i]));edited(m,i)
     elif j==3:
       if len(ns)>1:raise ValueError('Solo terminales')
@@ -885,7 +923,7 @@ def ejecutar():
       if other is None:return
       o=order_choice()
       if o is None:return
-      if not room(m,i,o) or not room(m,other,o):raise ValueError('Valencia excedida')
+      if not room(m,i,o) or not room(m,other,o):raise ValueError('Valencia')
       if len(m['bonds'])>=MAX_BONDS:raise ValueError('Limite enlaces')
       m['bonds'].append((i,other,o));edited(m,i)
     elif j in (5,6):
@@ -896,7 +934,7 @@ def ejecutar():
         if o is None:return
         for idx,(a,b,old) in enumerate(m['bonds']):
           if (a==i and b==other) or (a==other and b==i):
-            if not room(m,i,o,old) or not room(m,other,o,old):raise ValueError('Valencia excedida')
+            if not room(m,i,o,old) or not room(m,other,o,old):raise ValueError('Valencia')
             m['bonds'][idx]=(a,b,o);break
       else:
         d=norm(sub(pos(m['atoms'][i]),pos(m['atoms'][other])))
@@ -975,7 +1013,7 @@ def ejecutar():
     if not mol['bonds']:raise ValueError('Sin enlaces para optimizar')
     if glob:
       n=len(rotors(mol,locked))
-      if not n:raise ValueError('Sin enlaces rotables libres')
+      if not n:raise ValueError('Sin rotables libres')
       pop=number('POBLACION',12,4,24)
       if pop is None:return
       gens=number('GENERACIONES',8,1,100)
