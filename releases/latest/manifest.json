@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 55,
+  "revision": 56,
   "applications": [
     {
       "name": "prueba_github",
@@ -179,10 +179,10 @@
     },
     {
       "name": "m5_reacciones_core2",
-      "version": "0.1",
+      "version": "0.2",
       "path": "apps/m5_reacciones_core2.py",
-      "sha256": "75568c1338a05ad78f3ab1fe80815704ce45b637cc87db2f39dc143447727ea9",
-      "bytes": 21381
+      "sha256": "f493617659a4bf6b6d9e9a1737328c9f564b55c64137fe8e39db7357bd120a34",
+      "bytes": 21938
     }
   ]
 }
