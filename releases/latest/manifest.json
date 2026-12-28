@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 53,
+  "revision": 54,
   "applications": [
     {
       "name": "prueba_github",
@@ -165,10 +165,10 @@
     },
     {
       "name": "m5_moleculas_core2",
-      "version": "0.4",
+      "version": "0.5",
       "path": "apps/m5_moleculas_core2.py",
-      "sha256": "5366e5c3b2623c0b2ef7f38d6e7e9869b47768335454f6dc9ef9985982422a18",
-      "bytes": 32690
+      "sha256": "ae9b0f405688c24e6e5a07be85db0b4217c60283ca58ea38413eea91a9608193",
+      "bytes": 32762
     },
     {
       "name": "m5_notas_voz_core2",
