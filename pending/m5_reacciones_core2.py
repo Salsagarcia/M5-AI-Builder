@@ -1,4 +1,4 @@
-# Reacciones quimicas V0.1 - laboratorio educativo M5Stack Core2
+# Reacciones quimicas V0.2 - laboratorio educativo M5Stack Core2
 import M5,os,json,time,math,gc
 ROOT='/sd/M5Chem'
 LIMIT=40
@@ -151,19 +151,23 @@ def rule_eq(r):
     return left,right
 
 def candidates(rows,family=None):
-    avail={}
+    avail={};models={}
     for row in rows:
         if row['role']!='Reactivo':continue
         m=row['mol']
         if status(m)!='Valencias completas':continue
         for i in range(len(TEMPLATES)):
             if same(m,preset(i)):
-                avail[i]=avail.get(i,0)+row['mol_n'];break
+                avail[i]=avail.get(i,0)+row['mol_n']
+                if i not in models:models[i]=m
+                break
     results=[]
     for r in RULES:
         if family and r[1]!=family:continue
         if all(avail.get(i,0)>0 for i,c in r[2]):
             extent=min(avail[i]/c for i,c in r[2]);l,p=rule_eq(r)
+            # Keep source geometry and name instead of replacing with ideal templates.
+            l=[(models[i],c) for i,c in r[2]]
             lim=[TEMPLATES[i][0] for i,c in r[2] if abs(avail[i]/c-extent)<1e-8]
             results.append({'name':r[0],'family':r[1],'left':l,'right':p,'extent':extent,'limit':lim,'note':r[4],'unused':[TEMPLATES[i][0] for i in avail if i not in [k for k,c in r[2]]]})
     return results
@@ -239,9 +243,10 @@ def launch_molecule(m,ui):
     # Never execute data files or an unverified app. Reuse Builder's signed launcher.
     save_mol(m);write('abrir.json',m);gc.collect()
     n='m5_moleculas_core2'
-    if n in manager.listar():manager.ejecutar(n)
-    elif n in builder_storage.sd_signed():builder_storage.ejecutar_sd(n)
-    else:raise ValueError('Instala Moleculas V0.5')
+    if n in manager.listar():ok=manager.ejecutar(n)
+    elif n in builder_storage.sd_signed():ok=builder_storage.ejecutar_sd(n)
+    else:raise ValueError('Instala Moleculas V0.5; guardada SD')
+    if ok is False:raise ValueError('No abre Mol 3D; guardada en SD')
 
 def viewer(m,ui):
     lcd=M5.Lcd;aa=m['atoms'];bb=m['bonds']
@@ -310,18 +315,31 @@ def ejecutar():
     def reference(m):
         ui.screen('Consultando PubChem...');p=online_reference(m)
         msg('PUBCHEM | REFERENCIA',str(p.get('Title','')),'CID '+str(p.get('CID','')),'Formula '+p['MolecularFormula'],'Masa '+str(p.get('MolecularWeight',''))+' g/mol','No predice reacciones')
+    def inspect_molecule(m,r=None):
+        while True:
+            opts=['Ver 3D','Abrir Mol 3D','Guardar SD','Referencia PubChem']
+            if r is not None:opts.append('Datos de viabilidad')
+            opts.append('Volver')
+            p=ui.choose(m['name'],opts)
+            if p is None or p==len(opts)-1:return
+            if p==0:viewer(m,ui)
+            elif p==1:launch_molecule(m,ui)
+            elif p==2:save_mol(m);msg('Guardada',formula(m))
+            elif p==3:reference(m)
+            elif p==4:msg('VIABILIDAD','Regla local compatible' if r['family']!='Manual' else 'Solo validacion estructural','Rendimiento real: sin datos','Selectividad: sin datos','Limitante: '+','.join(r['limit']))
     def components():
         while True:
             k=ui.choose('COMPONENTES',['Anadir componente']+[r['role'][:3]+' '+r['mol']['name']+' %.3g mol'%r['mol_n'] for r in rows])
             if k is None:return
             if k==0:add();continue
-            r=rows[k-1];j=ui.choose(r['mol']['name'],['Ver 3D','Cantidad mol','Quitar','Guardar SD','Volver','Referencia PubChem'])
+            r=rows[k-1];j=ui.choose(r['mol']['name'],['Ver 3D','Abrir Mol 3D','Cantidad mol','Quitar','Guardar SD','Referencia PubChem','Volver'])
             if j==0:viewer(r['mol'],ui)
-            elif j==1:
+            elif j==1:launch_molecule(r['mol'],ui)
+            elif j==2:
                 x=num('Nueva cantidad mol',.000001,1000000)
                 if x is not None:r['mol_n']=x
-            elif j==2:rows.pop(k-1)
-            elif j==3:save_mol(r['mol']);msg('Guardada','Biblioteca compartida')
+            elif j==3:rows.pop(k-1)
+            elif j==4:save_mol(r['mol']);msg('Guardada','Biblioteca compartida')
             elif j==5:reference(r['mol'])
     def conditions():
         keys=['T','P','pH','solvent','catalyst']
@@ -342,15 +360,10 @@ def ejecutar():
             elif n==1:
                 k=ui.choose('PRODUCTOS',['%.4g mol %s'%(r['extent']*c,m['name']) for m,c in r['right']])
                 if k is not None:
-                    m,c=r['right'][k];p=ui.choose(m['name'],['Ver 3D','Abrir Mol 3D','Guardar SD','Datos de viabilidad','Volver','Referencia PubChem'])
-                    if p==0:viewer(m,ui)
-                    elif p==1:launch_molecule(m,ui)
-                    elif p==2:save_mol(m);msg('Guardada',formula(m))
-                    elif p==3:msg('VIABILIDAD','Regla local compatible' if r['family']!='Manual' else 'Solo validacion estructural','Rendimiento real: sin datos','Selectividad: sin datos','Limitante: '+','.join(r['limit']))
-                    elif p==5:reference(m)
+                    m,c=r['right'][k];inspect_molecule(m,r)
             elif n==2:
                 k=ui.choose('REACTIVOS',[m['name'] for m,c in r['left']])
-                if k is not None:viewer(r['left'][k][0],ui)
+                if k is not None:inspect_molecule(r['left'][k][0])
             elif n==3:
                 d=r.setdefault('thermo',{'dh':None,'ds':None,'ea':None,'A':None})
                 p=ui.choose('DATOS DE ESTA REACCION',['Calcular','dH kJ/mol: '+str(d['dh']),'dS J/mol K: '+str(d['ds']),'Ea kJ/mol: '+str(d['ea']),'A: '+str(d['A']),'Volver'])
@@ -418,7 +431,7 @@ def ejecutar():
         if k is not None:
             v=read(fs[k]);cond.update(v['conditions']);rows[:]=v['components'];detail(v['reaction'])
     while True:
-        j=ui.choose('REACCIONES V0.1',['Componentes (%d)'%len(rows),'Prediccion automatica','Elegir tipo reaccion','Edicion manual','Condiciones','Historial SD','Salir'])
+        j=ui.choose('REACCIONES V0.2',['Componentes (%d)'%len(rows),'Prediccion automatica','Elegir tipo reaccion','Edicion manual','Condiciones','Historial SD','Salir'])
         if j is None or j==6:return True
         try:
             if j==0:components()
