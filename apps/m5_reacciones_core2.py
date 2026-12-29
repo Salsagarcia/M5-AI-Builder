@@ -1,636 +1,848 @@
-import M5,os,json,time,math,gc
-ROOT='/sd/M5Chem'
-LIMIT=40
-VAL={'H':1,'C':4,'N':3,'O':2,'F':1,'Cl':1,'Br':1,'I':1,'S':2,'P':3,'B':3,'Si':4}
-COL={'H':0xf0f0f0,'C':0x8795a3,'N':0x5577ff,'O':0xff4747,'S':0xffd047,'Cl':0x52d678,'F':0x84d450}
-BG=0x172333
-def mount():
+# Reacciones V0.5 (source)
+G='name'
+L='atoms'
+M='H'
+N='Modelo global; no mecanismo.'
+V='mol'
+W='C'
+X='right'
+Z=' '
+ab='O'
+ae='left'
+aw='mol_n'
+ax='role'
+aJ='T'
+aK='bonds'
+bg='Oxidacion'
+bi='Reactivo'
+bj='auto'
+bu='family'
+bv='ref'
+bw='src'
+bZ='.json'
+ca='Adicion'
+cb='Esterificacion'
+cc='Hidrolisis'
+cd='Valencias completas'
+ce='dh'
+cf='ds'
+cg='extent'
+ci='limit'
+dj='Alqueno'
+dk='C C C O'
+dl='Manual'
+dm='NIST'
+dn='Reduccion'
+do='Volver'
+dp='catalyst'
+dq='functional'
+dr='note'
+dt='solvent'
+eA='Ecuacion global'
+eB='Eliminacion'
+eC='Equilibrio'
+eD='Guardada'
+eE='Inorganica'
+eF='NASA7'
+eG='Ver 3D'
+eH='components'
+eI='conditions'
+eJ='conversion'
+eK='reaction'
+eL='thermo'
+eM='unused'
+eN='Abrir Mol 3D'
+eO='Accept-Encoding'
+eP='Alcohol'
+eQ='B  VOLVER'
+eR='Balance incorrecto'
+eS='Biblioteca SD'
+eT='Cantidad mol'
+eU='Carbonilo'
+eV='Catalizador: '
+eW='Combustion'
+eX='Condiciones'
+eY='Depende del medio'
+eZ='Disolvente: '
+fa='Equilibrio acuoso; especiacion no modelada'
+fb='Grupo funcional'
+fc='Guardar SD'
+fd='MOLECULAS'
+fe='MolecularFormula'
+ff='No definido'
+fg='PRODUCTOS'
+fh='PubChem'
+fi='REACTIVOS'
+fj='Regla local'
+fk='Respuesta grande'
+fl='Sin cambios'
+fm='T: %.4g K'
+fn='Validez estructural'
+fo='Viabilidad'
+fp='abrir.json'
+fq='dH0: %.4g kJ/mol'
+fr='dS0: %.4g J/(mol K)'
+ft='identity'
+fu='pH: %.4g'
+fv='thermo5_'
+import M5,os,json,time,math,gc;ar='/sd/M5Chem';ck=40;bx={M:1,W:4,'N':3,ab:2,'F':1,'Cl':1,'Br':1,'I':1,'S':2,'P':3,'B':3,'Si':4};cj={M:0xf0f0f0,W:0x8795a3,'N':0x5577ff,ab:0xff4747,'S':0xffd047,'Cl':0x52d678,'F':0x84d450};BG=0x172333
+def ed():
  import core_payload
- if not core_payload.mount_sd():raise ValueError('Monta microSD desde Builder')
- try:os.mkdir(ROOT)
+ if not core_payload.mount_sd():raise ValueError('Monta SD en Builder')
+ try:os.mkdir(ar)
  except OSError:pass
-def model(n,a,b):return {'name':str(n)[:32],'atoms':a,'bonds':b}
-def graph(m):
+def aR(n,a,b):return{G:str(n)[:32],L:a,aK:b}
+def ah(m):
  if not isinstance(m,dict):raise ValueError('Modelo invalido')
- a=m['atoms'];b=m['bonds']
- if not 1<=len(a)<=LIMIT or len(b)>100:raise ValueError('Maximo 40 atomos/100 enlaces')
- v=[[] for _ in a];pairs=set()
+ a=m[L];b=m[aK]
+ if not 1<=len(a)<=ck or len(b)>100:raise ValueError('Limite: 40 atomos/100 enlaces')
+ v=[[]for _ in a];c=set()
  for s,x,y,z in a:
-  if s not in VAL or not all(-1000<=q<=1000 for q in (x,y,z)):raise ValueError('Atomo no admitido')
+  if s not in bx or not all(-1000<=q<=1000 for q in(x,y,z)):raise ValueError('Atomo no admitido')
  for i,j,o in b:
-  if type(i)!=int or type(j)!=int or not 0<=i<len(a) or not 0<=j<len(a) or i==j or o not in (1,2,3,4):raise ValueError('Enlace invalido')
+  if type(i)!=int or type(j)!=int or not 0<=i<len(a)or not 0<=j<len(a)or i==j or o not in(1,2,3,4):raise ValueError('Enlace invalido')
   p=(min(i,j),max(i,j))
-  if p in pairs:raise ValueError('Enlace duplicado')
-  pairs.add(p);v[i].append((j,o));v[j].append((i,o))
+  if p in c:raise ValueError('Enlace duplicado')
+  c.add(p);v[i].append((j,o));v[j].append((i,o))
  return v
-def status(m):
- v=graph(m);missing=0
- for i,a in enumerate(m['atoms']):
-  x=sum(1.5 if o==4 else o for j,o in v[i]);target=VAL[a[0]]
-  if x>target+.001:return 'Valencia excedida '+a[0]+str(i+1)
-  if abs(x-target)>.001:missing+=1
- return 'Valencias completas' if not missing else 'Valencia incompleta: '+str(missing)
-def counts(m):
+def ao(m):
+ v=ah(m);S=0
+ for i,a in enumerate(m[L]):
+  x=sum(1.5 if o==4 else o for j,o in v[i]);b=bx[a[0]]
+  if x>b+.001:return 'Valencia excedida '+a[0]+str(i+1)
+  if abs(x-b)>.001:S+=1
+ return cd if not S else 'Valencia incompleta: '+str(S)
+def aO(m):
  d={}
- for a in m['atoms']:d[a[0]]=d.get(a[0],0)+1
+ for a in m[L]:d[a[0]]=d.get(a[0],0)+1
  return d
-def formula(m):
- d=counts(m);keys=sorted(d)
- if 'C' in d:keys=['C']+(['H'] if 'H' in d else [])+[x for x in keys if x not in ('C','H')]
- return ''.join(k+(str(d[k]) if d[k]>1 else '') for k in keys)
-def read(name):
- with open(ROOT+'/'+name) as f:s=f.read(24001)
- if len(s)>24000:raise ValueError('Archivo demasiado grande')
+def af(m):
+ d=aO(m);a=sorted(d)
+ if W in d:a=[W]+([M]if M in d else[])+[x for x in a if x not in(W,M)]
+ return ''.join(k+(str(d[k])if d[k]>1 else '')for k in a)
+def bQ(U):
+ with open(ar+'/'+U)as f:s=f.read(24001)
+ if len(s)>24000:raise ValueError('Archivo grande')
  return json.loads(s)
-def write(name,obj):
- tmp=ROOT+'/'+name+'.tmp';dest=ROOT+'/'+name
- with open(tmp,'w') as f:json.dump(obj,f)
- if name=='abrir.json':
-  try:os.remove(dest)
+def bf(U,c):
+ b=ar+'/'+U+'.tmp';a=ar+'/'+U
+ with open(b,'w')as f:json.dump(c,f)
+ if U==fp or U.startswith(fv):
+  try:os.remove(a)
   except OSError:pass
- os.rename(tmp,dest)
+ os.rename(b,a)
  if hasattr(os,'sync'):os.sync()
-def fresh(prefix):
- files=os.listdir(ROOT);i=1
- while prefix+str(i)+'.json' in files:i+=1
- return prefix+str(i)+'.json'
-def save_mol(m):
- graph(m);name=fresh('m');write(name,m);return name
-def shared():
- rows=[]
- for f in sorted(os.listdir(ROOT)):
-  if f.startswith('m') and f.endswith('.json') and f[1:-5].isdigit():
+def bI(a):
+ b=os.listdir(ar);i=1
+ while a+str(i)+bZ in b:i+=1
+ return a+str(i)+bZ
+def bt(m):
+ ah(m);U=bI('m');bf(U,m);return U
+def es():
+ C=[]
+ for f in sorted(os.listdir(ar)):
+  if f.startswith('m')and f.endswith(bZ)and f[1:-5].isdigit():
    try:
-    m=read(f);graph(m);rows.append(m)
+    m=bQ(f);ah(m);C.append(m)
    except Exception:pass
- return rows
-TEMPLATES=[
-('Agua','O',[]),('Dioxido de carbono','O C O',[(0,1,2),(1,2,2)]),
+ return C
+Y=[
+('Agua',ab,[]),('Dioxido de carbono','O C O',[(0,1,2),(1,2,2)]),
 ('Acido carbonico','O C O O',[(0,1,1),(1,2,2),(1,3,1)]),
 ('Hidrogeno','H H',[(0,1,1)]),('Eteno','C C',[(0,1,2)]),('Etano','C C',[(0,1,1)]),
 ('Etanol','C C O',[(0,1,1),(1,2,1)]),('Acido acetico','C C O O',[(0,1,1),(1,2,2),(1,3,1)]),
 ('Acetato de etilo','C C O O C C',[(0,1,1),(1,2,2),(1,3,1),(3,4,1),(4,5,1)]),
 ('Metanol','C O',[(0,1,1)]),('Acetato de metilo','C C O O C',[(0,1,1),(1,2,2),(1,3,1),(3,4,1)]),
 ('Oxigeno','O O',[(0,1,2)]),
-('Metano','C',[]),('Metanal','C O',[(0,1,2)]),
+('Metano',W,[]),('Metanal','C O',[(0,1,2)]),
 ('Acido formico','C O O',[(0,1,2),(0,2,1)]),
 ('Etanal','C C O',[(0,1,1),(1,2,2)]),
 ('Propeno','C C C',[(0,1,2),(1,2,1)]),
 ('Propano','C C C',[(0,1,1),(1,2,1)]),
-('Propan-2-ol','C C C O',[(0,1,1),(1,2,1),(1,3,1)]),
-('Propanona','C C C O',[(0,1,1),(1,2,1),(1,3,2)]),
-('Propan-1-ol','C C C O',[(0,1,1),(1,2,1),(2,3,1)]),
-('Propanal','C C C O',[(0,1,1),(1,2,1),(2,3,2)]),
+('Propan-2-ol',dk,[(0,1,1),(1,2,1),(1,3,1)]),
+('Propanona',dk,[(0,1,1),(1,2,1),(1,3,2)]),
+('Propan-1-ol',dk,[(0,1,1),(1,2,1),(2,3,1)]),
+('Propanal',dk,[(0,1,1),(1,2,1),(2,3,2)]),
 ('Acido propanoico','C C C O O',[(0,1,1),(1,2,1),(2,3,2),(2,4,1)]),
 ('Formiato de metilo','C O O C',[(0,1,2),(0,2,1),(2,3,1)]),
 ('Formiato de etilo','C O O C C',[(0,1,2),(0,2,1),(2,3,1),(3,4,1)])]
-def preset(k):
- n,text,b=TEMPLATES[k];ss=text.split();b=b[:];a=[]
- for i,s in enumerate(ss):a.append((s,1.35*i,.35*(i%2),0.))
- if k==1:a=[('O',-1.16,0,0),('C',0,0,0),('O',1.16,0,0)]
- if k==3:a=[('H',-.37,0,0),('H',.37,0,0)]
- if k==11:a=[('O',-.60,0,0),('O',.60,0,0)]
- dirs=[(.33,.94,0),(.33,-.47,.81),(.33,-.47,-.81),(-1,0,0)]
- for i,s in enumerate(ss):
-  if s=='H':continue
-  miss=int(VAL[s]-sum(o for x,y,o in b if i in (x,y)))
-  for j in range(miss):
-   _,x,y,z=a[i];dx,dy,dz=dirs[(j+i)%4]
-   b.append((i,len(a),1));a.append(('H',x+dx,y+dy,z+dz))
- if k==0:a=[('O',0,0,0),('H',.758,.586,0),('H',-.758,.586,0)]
- return model(n,a,b)
-def same(a,b):
- if counts(a)!=counts(b):return False
- va=graph(a);vb=graph(b)
- def sig(m,v,i):
-  return (m['atoms'][i][0],tuple(sorted((m['atoms'][j][0],o) for j,o in v[i])))
- sa=[sig(a,va,i) for i in range(len(va))];sb=[sig(b,vb,i) for i in range(len(vb))]
- opts=[[j for j,s in enumerate(sb) if s==x] for x in sa]
- if any(not x for x in opts):return False
- order=sorted(range(len(va)),key=lambda i:len(opts[i]))
- ma={};used=set();steps=[0];ea=[dict(v) for v in va];eb=[dict(v) for v in vb]
- def visit(k):
-  if k==len(order):return True
-  i=order[k]
-  for j in opts[i]:
-   steps[0]+=1
-   if steps[0]>10000:raise ValueError('Identidad compleja: limite')
-   if j in used or any(ea[i].get(x,0)!=eb[j].get(y,0) for x,y in ma.items()):continue
-   ma[i]=j;used.add(j)
-   if visit(k+1):return True
-   used.remove(j);del ma[i]
+def aE(k):
+ n,l,b=Y[k];c=l.split();b=b[:];a=[]
+ for i,s in enumerate(c):a.append((s,1.35*i,.35*(i%2),0.))
+ if k==1:a=[(ab,-1.16,0,0),(W,0,0,0),(ab,1.16,0,0)]
+ if k==3:a=[(M,-.37,0,0),(M,.37,0,0)]
+ if k==11:a=[(ab,-.60,0,0),(ab,.60,0,0)]
+ d=[(.33,.94,0),(.33,-.47,.81),(.33,-.47,-.81),(-1,0,0)]
+ for i,s in enumerate(c):
+  if s==M:continue
+  e=int(bx[s]-sum(o for x,y,o in b if i in(x,y)))
+  for j in range(e):
+   _,x,y,z=a[i];f,g,h=d[(j+i)%4];b.append((i,len(a),1));a.append((M,x+f,y+g,z+h))
+ if k==0:a=[(ab,0,0,0),(M,.758,.586,0),(M,-.758,.586,0)]
+ return aR(n,a,b)
+def aH(a,b):
+ if aO(a)!=aO(b):return False
+ c=ah(a);g=ah(b)
+ def cW(m,v,i):
+  return(m[L][i][0],tuple(sorted((m[L][j][0],o)for j,o in v[i])))
+ q=[cW(a,c,i)for i in range(len(c))];r=[cW(b,g,i)for i in range(len(g))];d=[[j for j,s in enumerate(r)if s==x]for x in q]
+ if any(not x for x in d):return False
+ h=sorted(range(len(c)),key=lambda i:len(d[i]));f={};e=set();l=[0];n=[dict(v)for v in c];p=[dict(v)for v in g]
+ def de(k):
+  if k==len(h):return True
+  i=h[k]
+  for j in d[i]:
+   l[0]+=1
+   if l[0]>10000:raise ValueError('Limite de identidad')
+   if j in e or any(n[i].get(x,0)!=p[j].get(y,0)for x,y in f.items()):continue
+   f[i]=j;e.add(j)
+   if de(k+1):return True
+   e.remove(j);del f[i]
   return False
- return visit(0)
-RULES=[
-('Hidratacion eteno','Adicion',[(4,1),(0,1)],[(6,1)],'Modelo global; no mecanismo ni rendimiento'),
-('Hidrogenacion eteno','Adicion',[(4,1),(3,1)],[(5,1)],'Modelo global; depende de las condiciones'),
-('Esterificacion etilo','Esterificacion',[(7,1),(6,1)],[(8,1),(0,1)],'Equilibrio; no garantiza conversion completa'),
-('Hidrolisis ester etilo','Hidrolisis',[(8,1),(0,1)],[(7,1),(6,1)],'Transformacion inversa idealizada'),
-('Esterificacion metilo','Esterificacion',[(7,1),(9,1)],[(10,1),(0,1)],'Equilibrio; rendimiento no estimado'),
-('Hidrolisis ester metilo','Hidrolisis',[(10,1),(0,1)],[(7,1),(9,1)],'Transformacion inversa idealizada'),
-('Hidratacion CO2','Inorganica',[(1,1),(0,1)],[(2,1)],'Equilibrio acuoso; especiacion no modelada'),
-('Deshidratacion carbonico','Inorganica',[(2,1)],[(1,1),(0,1)],'Equilibrio acuoso; especiacion no modelada'),
-('Formacion de agua','Inorganica',[(3,2),(11,1)],[(0,2)],'Ecuacion global, no procedimiento experimental'),
-('Deshidratacion etanol','Eliminacion',[(6,1)],[(4,1),(0,1)],'Depende del medio; no es espontanea por defecto'),
-('Hidratacion propeno','Adicion',[(16,1),(0,1)],[(18,1)],'Producto regioselectivo idealizado'),
-('Hidrogenacion propeno','Adicion',[(16,1),(3,1)],[(17,1)],'Ecuacion global; depende de las condiciones'),
-('Deshidratacion propan-2-ol','Eliminacion',[(18,1)],[(16,1),(0,1)],'Depende del medio'),
-('Deshidratacion propan-1-ol','Eliminacion',[(20,1)],[(16,1),(0,1)],'Depende del medio'),
-('Oxidacion metanol','Oxidacion',[(9,2),(11,1)],[(13,2),(0,2)],'Oxidacion parcial idealizada; selectividad abierta'),
-('Oxidacion etanol','Oxidacion',[(6,2),(11,1)],[(15,2),(0,2)],'Oxidacion parcial idealizada; selectividad abierta'),
-('Oxidacion etanal','Oxidacion',[(15,2),(11,1)],[(7,2)],'Ecuacion global'),
-('Oxidacion metanal','Oxidacion',[(13,2),(11,1)],[(14,2)],'Ecuacion global'),
-('Oxidacion propan-2-ol','Oxidacion',[(18,2),(11,1)],[(19,2),(0,2)],'Oxidacion parcial idealizada'),
-('Oxidacion propan-1-ol','Oxidacion',[(20,2),(11,1)],[(21,2),(0,2)],'Oxidacion parcial idealizada'),
-('Oxidacion propanal','Oxidacion',[(21,2),(11,1)],[(22,2)],'Ecuacion global'),
-('Reduccion etanal','Reduccion',[(15,1),(3,1)],[(6,1)],'Ecuacion global; condiciones no modeladas'),
-('Reduccion propanona','Reduccion',[(19,1),(3,1)],[(18,1)],'Ecuacion global; condiciones no modeladas'),
-('Reduccion propanal','Reduccion',[(21,1),(3,1)],[(20,1)],'Ecuacion global; condiciones no modeladas'),
-('Esterificacion formiato metilo','Esterificacion',[(14,1),(9,1)],[(23,1),(0,1)],'Equilibrio; rendimiento no estimado'),
-('Hidrolisis formiato metilo','Hidrolisis',[(23,1),(0,1)],[(14,1),(9,1)],'Equilibrio; especiacion no modelada'),
-('Esterificacion formiato etilo','Esterificacion',[(14,1),(6,1)],[(24,1),(0,1)],'Equilibrio; rendimiento no estimado'),
-('Hidrolisis formiato etilo','Hidrolisis',[(24,1),(0,1)],[(14,1),(6,1)],'Equilibrio; especiacion no modelada'),
-('Combustion metano','Combustion',[(12,1),(11,2)],[(1,1),(0,2)],'Balance global completo idealizado'),
-('Combustion etanol','Combustion',[(6,1),(11,3)],[(1,2),(0,3)],'Balance global completo idealizado')]
-def tally(parts):
+ return de(0)
+aM=[
+('Hidratacion eteno',ca,[(4,1),(0,1)],[(6,1)],N),
+('Hidrogenacion eteno',ca,[(4,1),(3,1)],[(5,1)],N),
+('Esterificacion etilo',cb,[(7,1),(6,1)],[(8,1),(0,1)],'Equilibrio; conversion teorica'),
+('Hidrolisis ester etilo',cc,[(8,1),(0,1)],[(7,1),(6,1)],N),
+('Esterificacion metilo',cb,[(7,1),(9,1)],[(10,1),(0,1)],eC),
+('Hidrolisis ester metilo',cc,[(10,1),(0,1)],[(7,1),(9,1)],N),
+('Hidratacion CO2',eE,[(1,1),(0,1)],[(2,1)],fa),
+('Deshidratacion carbonico',eE,[(2,1)],[(1,1),(0,1)],fa),
+('Formacion de agua',eE,[(3,2),(11,1)],[(0,2)],N),
+('Deshidratacion etanol',eB,[(6,1)],[(4,1),(0,1)],N),
+('Hidratacion propeno',ca,[(16,1),(0,1)],[(18,1)],N),
+('Hidrogenacion propeno',ca,[(16,1),(3,1)],[(17,1)],N),
+('Deshidratacion propan-2-ol',eB,[(18,1)],[(16,1),(0,1)],eY),
+('Deshidratacion propan-1-ol',eB,[(20,1)],[(16,1),(0,1)],eY),
+('Oxidacion metanol',bg,[(9,2),(11,1)],[(13,2),(0,2)],N),
+('Oxidacion etanol',bg,[(6,2),(11,1)],[(15,2),(0,2)],N),
+('Oxidacion etanal',bg,[(15,2),(11,1)],[(7,2)],eA),
+('Oxidacion metanal',bg,[(13,2),(11,1)],[(14,2)],eA),
+('Oxidacion propan-2-ol',bg,[(18,2),(11,1)],[(19,2),(0,2)],N),
+('Oxidacion propan-1-ol',bg,[(20,2),(11,1)],[(21,2),(0,2)],N),
+('Oxidacion propanal',bg,[(21,2),(11,1)],[(22,2)],eA),
+('Reduccion etanal',dn,[(15,1),(3,1)],[(6,1)],N),
+('Reduccion propanona',dn,[(19,1),(3,1)],[(18,1)],N),
+('Reduccion propanal',dn,[(21,1),(3,1)],[(20,1)],N),
+('Esterificacion formiato metilo',cb,[(14,1),(9,1)],[(23,1),(0,1)],eC),
+('Hidrolisis formiato metilo',cc,[(23,1),(0,1)],[(14,1),(9,1)],N),
+('Esterificacion formiato etilo',cb,[(14,1),(6,1)],[(24,1),(0,1)],eC),
+('Hidrolisis formiato etilo',cc,[(24,1),(0,1)],[(14,1),(6,1)],N),
+('Combustion metano',eW,[(12,1),(11,2)],[(1,1),(0,2)],N),
+('Combustion etanol',eW,[(6,1),(11,3)],[(1,2),(0,3)],N)]
+def ap(O):
  d={}
- for m,c in parts:
-  for x,n in counts(m).items():d[x]=d.get(x,0)+n*c
+ for m,c in O:
+  for x,n in aO(m).items():d[x]=d.get(x,0)+n*c
  return d
-def rule_eq(r):
- left=[(preset(i),c) for i,c in r[2]];right=[(preset(i),c) for i,c in r[3]]
- if tally(left)!=tally(right):raise ValueError('Regla no balanceada')
- return left,right
-def identify(m):
- for i in range(len(TEMPLATES)):
-  if same(m,preset(i)):return i
+def bS(r):
+ I=[(aE(i),c)for i,c in r[2]];a=[(aE(i),c)for i,c in r[3]]
+ if ap(I)!=ap(a):raise ValueError('Regla no balanceada')
+ return I,a
+def aQ(m):
+ for i in range(len(Y)):
+  if aH(m,aE(i)):return i
  return None
-def inventory(rows):
- avail={};models={}
- for row in rows:
-  if row['role']!='Reactivo':continue
-  m=row['mol']
-  if status(m)!='Valencias completas':continue
-  i=identify(m)
+def cB(C):
+ c={};a={}
+ for b in C:
+  if b[ax]!=bi:continue
+  m=b[V]
+  if ao(m)!=cd:continue
+  i=aQ(m)
   if i is not None:
-   avail[i]=avail.get(i,0)+row['mol_n']
-   if i not in models:models[i]=m
- return avail,models
-def candidates(rows,family=None):
- avail,models=inventory(rows)
- results=[]
- for r in RULES:
-  if family and r[1]!=family:continue
-  if all(avail.get(i,0)>0 for i,c in r[2]):
-   extent=min(avail[i]/c for i,c in r[2]);l,p=rule_eq(r)
-   l=[(models[i],c) for i,c in r[2]]
-   lim=[TEMPLATES[i][0] for i,c in r[2] if abs(avail[i]/c-extent)<1e-8]
-   results.append({'name':r[0],'family':r[1],'left':l,'right':p,'extent':extent,'limit':lim,'note':r[4],'unused':[TEMPLATES[i][0] for i in avail if i not in [k for k,c in r[2]]]})
- return results
-def missing_rules(rows,family=None):
- avail,_=inventory(rows);out=[]
- for r in RULES:
-  if family and r[1]!=family:continue
-  missing=[TEMPLATES[i][0] for i,c in r[2] if not avail.get(i,0)]
-  if missing and len(missing)<len(r[2]):out.append((r,missing))
- return out
-MASS={'H':1.008,'C':12.011,'N':14.007,'O':15.999,'F':18.998,'Cl':35.45,'Br':79.904,'I':126.904,'S':32.06,'P':30.974,'B':10.81,'Si':28.085}
-def molar_mass(m):
- return sum(MASS[a[0]] for a in m['atoms'])
-def grouped(parts):
- out=[]
- for m,c in parts:
-  for i,(old,n) in enumerate(out):
-   if same(m,old):
-    out[i]=(old,n+c);break
-  else:out.append((m,c))
- return out
-def same_species(left,right):
- l=grouped(left);r=grouped(right)
- return len(l)==len(r) and all(any(c==d and same(m,n) for n,d in r) for m,c in l)
-def residuals(r,rows,fraction):
- out=[]
- for m,n in grouped([(x['mol'],x['mol_n']) for x in rows if x['role']=='Reactivo']):
-  used=sum(c*r['extent']*fraction for x,c in r['left'] if same(x,m))
-  out.append((m,max(0.,n-used)))
- return out
-def equation(parts):return ' + '.join((str(c)+' ' if c!=1 else '')+formula(m) for m,c in parts)
-def thermo(T,dh,ds,ea=None,A=None):
+   c[i]=c.get(i,0)+b[aw]
+   if i not in a:a[i]=m
+ return c,a
+def dC(C,P=None):
+ a,e=cB(C);d=[]
+ for r in aM:
+  if P and r[1]!=P:continue
+  if all(a.get(i,0)>0 for i,c in r[2]):
+   b=min(a[i]/c for i,c in r[2]);l,p=bS(r);l=[(e[i],c)for i,c in r[2]];f=[Y[i][0]for i,c in r[2]if abs(a[i]/c-b)<1e-8];d.append({G:r[0],bu:r[1],ae:l,X:p,cg:b,ci:f,dr:r[4],eM:[Y[i][0]for i in a if i not in[k for k,c in r[2]]]})
+ return d
+def ec(C,P=None):
+ a,_=cB(C);B=[]
+ for r in aM:
+  if P and r[1]!=P:continue
+  S=[Y[i][0]for i,c in r[2]if not a.get(i,0)]
+  if S and len(S)<len(r[2]):B.append((r,S))
+ return B
+dv={M:1.008,W:12.011,'N':14.007,ab:15.999,'F':18.998,'Cl':35.45,'Br':79.904,'I':126.904,'S':32.06,'P':30.974,'B':10.81,'Si':28.085}
+def bq(m):
+ return sum(dv[a[0]]for a in m[L])
+def aC(O):
+ B=[]
+ for m,c in O:
+  for i,(a,n)in enumerate(B):
+   if aH(m,a):
+    B[i]=(a,n+c);break
+  else:B.append((m,c))
+ return B
+def aY(I,a):
+ l=aC(I);r=aC(a);return len(l)==len(r)and all(any(c==d and aH(m,n)for n,d in r)for m,c in l)
+def az(O):return ' + '.join((str(c)+Z if c!=1 else '')+af(m)for m,c in O)
+def ex(T,e,f,a=None,A=None):
  if not 0<T<=5000:raise ValueError('Temperatura invalida')
- dg=dh-T*ds/1000;logk=-dg*1000/(8.314462618*T*math.log(10))
- lograte=None
- if ea is not None and A is not None:
-  if ea<0 or A<=0:raise ValueError('Ea/A invalidos')
-  lograte=math.log10(A)-ea*1000/(8.314462618*T*math.log(10))
- return dg,logk,lograte
-def combine(parts):
- a=[];b=[];xoff=0.
- for m,c in parts:
+ c=e-T*f/1000;d=-c*1000/(8.314462618*T*math.log(10));b=None
+ if a is not None and A is not None:
+  if a<0 or A<=0:raise ValueError('Ea/A invalidos')
+  b=math.log10(A)-a*1000/(8.314462618*T*math.log(10))
+ return c,d,b
+def bC(O):
+ a=[];b=[];e=0.
+ for m,c in O:
   for _ in range(c):
-   base=len(a);xx=[q[1] for q in m['atoms']];lo=min(xx);hi=max(xx)
-   for s,x,y,z in m['atoms']:a.append((s,x-lo+xoff,y,z))
-   b.extend((i+base,j+base,o) for i,j,o in m['bonds'])
-   xoff+=hi-lo+2.6
- m=model('Conjunto',a,b);graph(m);return m
-def split(m):
- v=graph(m);left=set(range(len(v)));out=[]
- while left:
-  start=min(left);seen={start};todo=[start]
-  while todo:
-   for j,o in v[todo.pop()]:
-    if j not in seen:seen.add(j);todo.append(j)
-  left-=seen;ids=sorted(seen);mp={i:k for k,i in enumerate(ids)}
-  part=model('Producto '+str(len(out)+1),[m['atoms'][i] for i in ids],[(mp[i],mp[j],o) for i,j,o in m['bonds'] if i in seen and j in seen])
-  k=identify(part)
-  part['name']=TEMPLATES[k][0] if k is not None else 'Sin identificar '+formula(part)
-  out.append(part)
- return out
-def edit_bond(m,i,j,o):
+   d=len(a);g=[q[1]for q in m[L]];f=min(g);h=max(g)
+   for s,x,y,z in m[L]:a.append((s,x-f+e,y,z))
+   b.extend((i+d,j+d,o)for i,j,o in m[aK]);e+=h-f+2.6
+ m=aR('Conjunto',a,b);ah(m);return m
+def cX(m):
+ v=ah(m);I=set(range(len(v)));B=[]
+ while I:
+  e=min(I);a={e};c=[e]
+  while c:
+   for j,o in v[c.pop()]:
+    if j not in a:a.add(j);c.append(j)
+  I-=a;d=sorted(a);f={i:k for k,i in enumerate(d)};b=aR('Producto '+str(len(B)+1),[m[L][i]for i in d],[(f[i],f[j],o)for i,j,o in m[aK]if i in a and j in a]);k=aQ(b);b[G]=Y[k][0]if k is not None else 'Sin identificar '+af(b);B.append(b)
+ return B
+def dM(m,i,j,o):
  if i==j:raise ValueError('Atomos iguales')
- b=[(a,c,v) for a,c,v in m['bonds'] if {a,c}!={i,j}]
+ b=[(a,c,v)for a,c,v in m[aK]if{a,c}!={i,j}]
  if o:b.append((i,j,o))
- new=model(m['name'],m['atoms'][:],b);st=status(new)
- if st.startswith('Valencia excedida'):raise ValueError(st)
- return new
-ONLINE_NAMES=('water','carbon%20dioxide','carbonic%20acid','hydrogen','ethene','ethane','ethanol','acetic%20acid','ethyl%20acetate','methanol','methyl%20acetate','oxygen','methane','formaldehyde','formic%20acid','acetaldehyde','propene','propane','isopropanol','acetone','1-propanol','propanal','propionic%20acid','methyl%20formate','ethyl%20formate')
-def online_reference(m):
- import requests
- k=None
- for i in range(len(TEMPLATES)):
-  if same(m,preset(i)):k=i;break
+ d=aR(m[G],m[L][:],b);e=ao(d)
+ if e.startswith('Valencia excedida'):raise ValueError(e)
+ return d
+dw=('water','carbon%20dioxide','carbonic%20acid','hydrogen','ethene','ethane','ethanol','acetic%20acid','ethyl%20acetate','methanol','methyl%20acetate','oxygen','methane','formaldehyde','formic%20acid','acetaldehyde','propene','propane','isopropanol','acetone','1-propanol','propanal','propionic%20acid','methyl%20formate','ethyl%20formate')
+def ek(m):
+ import requests;k=None
+ for i in range(len(Y)):
+  if aH(m,aE(i)):k=i;break
  if k is None:raise ValueError('Usa identificacion en Mol 3D')
- url='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+ONLINE_NAMES[k]+'/property/Title,MolecularFormula,MolecularWeight/JSON'
- response=None
+ c='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+dw[k]+'/property/Title,MolecularFormula,MolecularWeight/JSON';a=None
  try:
-  response=requests.get(url,timeout=12,headers={'Accept-Encoding':'identity'})
-  if response.status_code!=200:raise ValueError('PubChem HTTP '+str(response.status_code))
-  data=bytearray()
+  a=requests.get(c,timeout=12,headers={eO:ft})
+  if a.status_code!=200:raise ValueError('PubChem HTTP '+str(a.status_code))
+  D=bytearray()
   while True:
-   b=response.raw.read(512)
+   b=a.raw.read(512)
    if not b:break
-   data.extend(b)
-   if len(data)>6000:raise ValueError('Respuesta grande')
-  rows=json.loads(bytes(data).decode())['PropertyTable']['Properties']
-  if not rows or rows[0]['MolecularFormula']!=formula(m):raise ValueError('Formula no coincide')
-  return rows[0]
+   D.extend(b)
+   if len(D)>6000:raise ValueError(fk)
+  C=json.loads(bytes(D).decode())['PropertyTable']['Properties']
+  if not C or C[0][fe]!=af(m):raise ValueError('Formula no coincide')
+  return C[0]
  finally:
-  if response is not None:response.close()
+  if a is not None:a.close()
   gc.collect()
-def launch_molecule(m,ui):
- import manager,builder_storage
- save_mol(m);write('abrir.json',m);gc.collect()
- n='m5_moleculas_core2'
- if n in manager.listar():ok=manager.ejecutar(n)
- elif n in builder_storage.sd_signed():ok=builder_storage.ejecutar_sd(n)
- else:raise ValueError('Instala Moleculas V0.5; guardada SD')
- if ok is False:raise ValueError('No abre Mol 3D; guardada en SD')
-def viewer(m,ui):
- lcd=M5.Lcd;aa=m['atoms'];bb=m['bonds']
- center=[sum(a[k] for a in aa)/len(aa) for k in (1,2,3)]
- rr=max([math.sqrt(sum((a[k+1]-center[k])**2 for k in range(3))) for a in aa]+[.6])
- yaw=.4;pitch=.25;last=None;dirty=True;now=time.ticks_ms()
- ui.screen(m['name'][:31]);ui.button('VOLVER',8,204,304,30)
- def draw():
-  cy=math.cos(yaw);sy=math.sin(yaw);cp=math.cos(pitch);sp=math.sin(pitch);p=[]
-  for s,x,y,z in aa:
-   x-=center[0];y-=center[1];z-=center[2];u=x*cy+z*sy;w=z*cy-x*sy;v=y*cp-w*sp;d=w*cp+y*sp
-   p.append((int(160+u*68/rr),int(113-v*68/rr),d))
-  lcd.fillRect(0,30,320,165,BG)
-  for i,j,o in bb:
-   x,y,_=p[i];u,v,_=p[j];lcd.drawLine(x,y,u,v,0xb0becb)
-   if o>1:lcd.drawLine(x+2,y,u+2,v,0x829bad)
+def cE(m,b):
+ import manager,builder_storage;bt(m);bf(fp,m);gc.collect();n='m5_moleculas_core2'
+ if n in manager.listar():a=manager.ejecutar(n)
+ elif n in builder_storage.sd_signed():a=builder_storage.ejecutar_sd(n)
+ else:raise ValueError('Instala Mol 3D V0.5')
+ if a is False:raise ValueError('No abre Mol 3D; en SD')
+def be(m,l):
+ F=M5.Lcd;c=m[L];A=m[aK];e=[sum(a[k]for a in c)/len(c)for k in(1,2,3)];t=max([math.sqrt(sum((a[k+1]-e[k])**2 for k in range(3)))for a in c]+[.6]);h=.4;g=.25;b=None;f=True;n=time.ticks_ms();l.screen(m[G][:31]);l.button('VOLVER',8,204,304,30)
+ def dL():
+  cy=math.cos(h);sy=math.sin(h);cp=math.cos(g);sp=math.sin(g);p=[]
+  for s,x,y,z in c:
+   x-=e[0];y-=e[1];z-=e[2];u=x*cy+z*sy;w=z*cy-x*sy;v=y*cp-w*sp;d=w*cp+y*sp;p.append((int(160+u*68/t),int(113-v*68/t),d))
+  F.fillRect(0,30,320,165,BG)
+  for i,j,o in A:
+   x,y,_=p[i];u,v,_=p[j];F.drawLine(x,y,u,v,0xb0becb)
+   if o>1:F.drawLine(x+2,y,u+2,v,0x829bad)
   for i in sorted(range(len(p)),key=lambda i:p[i][2]):
-   x,y,d=p[i];s=aa[i][0];r=4 if s=='H' else 8
-   lcd.fillCircle(x,y,r,COL.get(s,0xc0ad87))
+   x,y,d=p[i];s=c[i][0];r=4 if s==M else 8;F.fillCircle(x,y,r,cj.get(s,0xc0ad87))
  while M5.Touch.getCount():M5.update();time.sleep_ms(10)
  while True:
   M5.update()
   if M5.Touch.getCount():
-   pt=M5.Touch.getTouchPointRaw(0);x,y=pt[0],pt[1]
-   if last is None and 204<=y<234:
+   q=M5.Touch.getTouchPointRaw(0);x,y=q[0],q[1]
+   if b is None and 204<=y<234:
     while M5.Touch.getCount():M5.update();time.sleep_ms(10)
-    ui.flash_button('VOLVER',8,204,304,30);return
-   if last and y<195:
-    yaw+=(x-last[0])*.012;pitch+=(y-last[1])*.012;dirty=True
-   last=(x,y)
-  else:last=None
-  if dirty and time.ticks_diff(time.ticks_ms(),now)>=30:
-   draw();dirty=False;now=time.ticks_ms()
+    l.flash_button('VOLVER',8,204,304,30);return
+   if b and y<195:
+    h+=(x-b[0])*.012;g+=(y-b[1])*.012;f=True
+   b=(x,y)
+  else:b=None
+  if f and time.ticks_diff(time.ticks_ms(),n)>=30:
+   dL();f=False;n=time.ticks_ms()
   time.sleep_ms(5)
-INK=0xf0f5ff
-MUTED=0x9eb3c8
-CYAN=0x72d9f5
-GREEN=0x7fdda6
-AMBER=0xffcf77
-def txt(s,x,y,col=INK):
- lcd=M5.Lcd;lcd.setTextSize(1);lcd.setTextColor(col,BG);lcd.drawString(str(s),x,y)
-def wrap(s,width=40):
- out=[]
- while len(s)>width:
-  k=s.rfind(' ',0,width+1)
-  if k<1:k=width
-  out.append(s[:k]);s=s[k:].lstrip()
- out.append(s)
- return out
-def block(title,lines):
- flat=[]
- for s in lines:flat.extend(wrap(str(s)))
- return [(title,flat[i:i+9]) for i in range(0,max(1,len(flat)),9)]
-def nav():
+du=0xf0f5ff;bl=0x9eb3c8;ay=0x72d9f5;bk=0x7fdda6;aq=0xffcf77
+def K(s,x,y,a=du):
+ F=M5.Lcd;F.setTextSize(1);F.setTextColor(a,BG);F.drawString(str(s),x,y)
+def ez(s,a=40):
+ B=[]
+ while len(s)>a:
+  k=s.rfind(Z,0,a+1)
+  if k<1:k=a
+  B.append(s[:k]);s=s[k:].lstrip()
+ B.append(s);return B
+def at(b,Q):
+ a=[]
+ for s in Q:a.extend(ez(str(s)))
+ return[(b,a[i:i+9])for i in range(0,max(1,len(a)),9)]
+def ef():
  while M5.Touch.getCount():M5.update();time.sleep_ms(10)
  while True:
   M5.update()
-  if M5.BtnA.wasPressed():return -1
+  if M5.BtnA.wasPressed():return-1
   if M5.BtnB.wasPressed():return 0
   if M5.BtnC.wasPressed():return 1
   if M5.Touch.getCount():
    p=M5.Touch.getTouchPointRaw(0);x,y=p[0],p[1]
    while M5.Touch.getCount():M5.update();time.sleep_ms(10)
-   if 204<=y<240:return -1 if x<80 else (1 if x>=240 else 0)
+   if 204<=y<240:return-1 if x<80 else(1 if x>=240 else 0)
   time.sleep_ms(15)
-def pages(ui,pp):
- i=0;lcd=M5.Lcd
+def cQ(a,b):
+ i=0;F=M5.Lcd
  while True:
-  title,body=pp[i];lcd.fillScreen(BG);txt(title[:32],8,8,CYAN)
-  txt('%d/%d'%(i+1,len(pp)),272,8,MUTED);lcd.drawLine(8,26,312,26,0x40556b)
-  if callable(body):body()
+  e,c=b[i];F.fillScreen(BG);K(e[:32],8,8,ay);K('%d/%d'%(i+1,len(b)),272,8,bl);F.drawLine(8,26,312,26,0x40556b)
+  if callable(c):c()
   else:
-   for j,s in enumerate(body):txt(s,8,36+18*j)
-  ui.button('< A',8,204,65,30,0x315875 if i else 0x30445a)
-  ui.button('B  VOLVER',85,204,150,30)
-  ui.button('C >',247,204,65,30,0x315875 if i+1<len(pp) else 0x30445a)
-  move=nav()
-  if not move:ui.flash_button('B  VOLVER',85,204,150,30);return
-  n=max(0,min(len(pp)-1,i+move))
+   for j,s in enumerate(c):K(s,8,36+18*j)
+  a.button('< A',8,204,65,30,0x315875 if i else 0x30445a);a.button(eQ,85,204,150,30);a.button('C >',247,204,65,30,0x315875 if i+1<len(b)else 0x30445a);d=ef()
+  if not d:a.flash_button(eQ,85,204,150,30);return
+  n=max(0,min(len(b)-1,i+d))
   if n!=i:
-   if move<0:ui.flash_button('< A',8,204,65,30)
-   else:ui.flash_button('C >',247,204,65,30)
+   if d<0:a.flash_button('< A',8,204,65,30)
+   else:a.flash_button('C >',247,204,65,30)
    i=n
-def balance_rows(r,rows,fraction):
- out=[]
- def insert(m,q,k):
-  for a,v in out:
-   if same(a,m):v[k]+=q;return
-  v=[0.,0.,0.];v[k]=q;out.append((m,v))
- for x in rows:
-  if x['role']=='Reactivo':insert(x['mol'],x['mol_n'],0)
- for k,key in ((1,'left'),(2,'right')):
-  for m,c in r[key]:insert(m,c*r['extent']*fraction,k)
- return [(m,(v[0],v[1],v[2],max(0.,v[0]-v[1]+v[2]))) for m,v in out]
-def table_page(data,f,grams=False):
- lcd=M5.Lcd;
- for i,t in enumerate(('Inicio','Consume','Produce','Final')):txt(t,8+i*78,33,MUTED)
- for i,(m,v) in enumerate(data):
-  y=53+i*45;txt(m['name'][:31],8,y,CYAN)
-  for j,q in enumerate(v):txt('%.4g'%(q*(molar_mass(m) if grams else 1)),8+j*78,y+18)
-  lcd.drawLine(8,y+34,312,y+34,0x40556b)
- txt('Conversion supuesta %.1f%%'%(f*100),8,189,AMBER)
-def sketch(m,x,y):
- lcd=M5.Lcd;aa=m['atoms']
- raw=[(a[1]+.3*a[3],a[2]+.3*a[3]) for a in aa]
- lo=min(a[0] for a in raw);hi=max(a[0] for a in raw)
- ly=min(a[1] for a in raw);hy=max(a[1] for a in raw)
- z=min(88/max(.5,hi-lo),22/max(.5,hy-ly))
- pts=[(int(x+(u-(lo+hi)/2)*z),int(y-(v-(ly+hy)/2)*z)) for u,v in raw]
- for i,j,o in m['bonds']:
-  u,v=pts[i];a,b=pts[j];lcd.drawLine(u,v,a,b,0xaabbd0)
-  if o>1:lcd.drawLine(u,v+2,a,b+2,0xaabbd0)
- for i,(u,v) in enumerate(pts):
-  sym=aa[i][0];lcd.fillCircle(u,v,2 if sym=='H' else 4,COL.get(sym,AMBER))
-def diagram(r):
- lcd=M5.Lcd;txt('REACTIVOS',9,34,CYAN);txt('PRODUCTOS',190,34,GREEN)
- l=r['left'];p=r['right']
- for side,x,c in ((l,8,CYAN),(p,185,GREEN)):
-  for i,(m,n) in enumerate(side[:2]):
-   y=52+i*65;txt((str(n)+' ' if n!=1 else '')+formula(m),x,y,c)
-   txt(m['name'][:18],x,y+14,MUTED);sketch(m,x+60,y+44)
-  if len(side)>2:txt('Mas en ecuacion',x,176,AMBER)
- lcd.drawLine(140,106,177,106,AMBER);lcd.drawLine(169,99,177,106,AMBER);lcd.drawLine(169,113,177,106,AMBER)
- txt('Balance atomico OK' if tally(l)==tally(p) else 'Balance incorrecto',8,187,GREEN)
-def energy_plot(dg):
- lcd=M5.Lcd;txt('Gibbs estandar relativo',8,35)
- txt('dG0 = %.4g kJ/mol'%dg,8,55,CYAN)
- y1=115 if dg>=0 else 89;y2=89 if dg>0 else (141 if dg<0 else y1)
- lcd.drawLine(25,y1,125,y1,CYAN);lcd.drawLine(195,y2,295,y2,GREEN)
- lcd.drawLine(125,y1,195,y2,MUTED)
- txt('Reactivos',25,y1+8);txt('Productos',195,y2+8)
- txt('Niveles relativos; no mecanismo',8,187,AMBER)
-def report_pages(r,rows,cond):
- f=r.get('conversion',1.);data=balance_rows(r,rows,f)
- pp=[(r['name'],lambda:diagram(r))]
- pp+=block('Ecuacion y alcance',[equation(r['left']),'=> '+equation(r['right']),r['note'],'Reactivo limitante: '+', '.join(r['limit']),'No es rendimiento predicho'])
- for grams in (False,True):
-  for i in range(0,len(data),3):
-   part=data[i:i+3]
-   pp.append(('Balance (g)' if grams else 'Balance (mol)',lambda part=part,grams=grams:table_page(part,f,grams)))
- mass=[sum(v[j]*molar_mass(m) for m,v in data) for j in range(4)]
- pp+=block('Conservacion de masa',['Inicial: %.5g g'%mass[0],'Consumida: %.5g g'%mass[1],'Producida: %.5g g'%mass[2],'Final total: %.5g g'%mass[3],'Sobrante reactivos: %.5g g'%(mass[0]-mass[1]),'Diferencia balance: %.4g g'%(mass[3]-mass[0]),'Catalizador y disolvente excluidos.'])
- pp+=block('Condiciones',['Temperatura: %.4g K'%cond['T'],'Presion: %.4g bar'%cond['P'],'pH: %.4g'%cond['pH'],'Disolvente: '+cond['solvent'],'Catalizador: '+cond['catalyst'],'Registradas; sin modelo de efecto P/pH.'])
- d=r.get('thermo',{})
- dh,ds,ea,A=[d.get(k) for k in ('dh','ds','ea','A')]
- lines=['T: %.4g K'%cond['T']]
- if dh is not None and ds is not None:
-  dg,lk,lr=thermo(cond['T'],dh,ds,ea,A)
-  lines+=['dH0: %.4g kJ/mol'%dh,'dS0: %.4g J/(mol K)'%ds,'dG0: %.4g kJ/mol'%dg,'log10 K: %.4g'%lk]
-  if lr is not None:lines+=['log10 k: %.4g'%lr]
-  lines+=['Datos del usuario; dH/dS constantes.']
- else:lines+=['Sin datos termodinamicos.','Usa Editar datos de energia.']
- if ea is not None:lines+=['Ea: %.4g kJ/mol'%ea]
- if A is not None:lines+=['Factor A: %.4g'%A]
- pp+=block('Energia y cinetica',lines)
- if dh is not None and ds is not None:pp.append(('Diagrama energetico',lambda:energy_plot(dg)))
- pp+=block('Viabilidad',['Regla local compatible' if r['family']!='Manual' else 'Solo validacion estructural','No demuestra viabilidad experimental.','Rendimiento y selectividad: sin datos.','Conversion introducida: %.1f%%'%(100*f)])
- return pp
+def dA(r,C,b):
+ B=[]
+ def cA(m,q,k):
+  for a,v in B:
+   if aH(a,m):v[k]+=q;return
+  v=[0.,0.,0.];v[k]=q;B.append((m,v))
+ for x in C:
+  if x[ax]==bi:cA(x[V],x[aw],0)
+ for k,key in((1,ae),(2,X)):
+  for m,c in r[key]:cA(m,c*r[cg]*b,k)
+ return[(m,(v[0],v[1],v[2],max(0.,v[0]-v[1]+v[2])))for m,v in B]
+def ev(D,f,a=False):
+ F=M5.Lcd;
+ for i,t in enumerate(('Inicio','Consume','Produce','Final')):K(t,8+i*78,33,bl)
+ for i,(m,v)in enumerate(D):
+  y=53+i*45;K(m[G][:31],8,y,ay)
+  for j,q in enumerate(v):K('%.4g'%(q*(bq(m)if a else 1)),8+j*78,y+18)
+  F.drawLine(8,y+34,312,y+34,0x40556b)
+ K('Conversion %.1f%%'%(f*100),8,189,aq)
+def et(m,x,y):
+ F=M5.Lcd;e=m[L];c=[(a[1]+.3*a[3],a[2]+.3*a[3])for a in e];k=min(a[0]for a in c);g=max(a[0]for a in c);l=min(a[1]for a in c);h=max(a[1]for a in c);z=min(88/max(.5,g-k),22/max(.5,h-l));d=[(int(x+(u-(k+g)/2)*z),int(y-(v-(l+h)/2)*z))for u,v in c]
+ for i,j,o in m[aK]:
+  u,v=d[i];a,b=d[j];F.drawLine(u,v,a,b,0xaabbd0)
+  if o>1:F.drawLine(u,v+2,a,b+2,0xaabbd0)
+ for i,(u,v)in enumerate(d):
+  f=e[i][0];F.fillCircle(u,v,2 if f==M else 4,cj.get(f,aq))
+def dI(r):
+ F=M5.Lcd;K(fi,9,34,ay);K(fg,190,34,bk);l=r[ae];p=r[X]
+ for a,x,c in((l,8,ay),(p,185,bk)):
+  for i,(m,n)in enumerate(a[:2]):
+   y=52+i*65;K((str(n)+Z if n!=1 else '')+af(m),x,y,c);K(m[G][:18],x,y+14,bl);et(m,x+60,y+44)
+  if len(a)>2:K('Mas en ecuacion',x,176,aq)
+ F.drawLine(140,106,177,106,aq);F.drawLine(169,99,177,106,aq);F.drawLine(169,113,177,106,aq);K('Balance OK' if ap(l)==ap(p)else eR,8,187,bk)
+def dO(b):
+ F=M5.Lcd;K('Gibbs estandar relativo',8,35);K('dG0 = %.4g kJ/mol'%b,8,55,ay);a=115 if b>=0 else 89;c=89 if b>0 else(141 if b<0 else a);F.drawLine(25,a,125,a,ay);F.drawLine(195,c,295,c,bk);F.drawLine(125,a,195,c,bl);K('Reactivos',25,a+8);K('Productos',195,c+8);K('Niveles, no mecanismo',8,187,aq)
+def ep(r,C,H):
+ f=r.get(eJ,1.);D=dA(r,C,f);e=[(r[G],lambda:dI(r))];e+=at('Ecuacion',[az(r[ae]),'=> '+az(r[X]),r[dr],'Reactivo limitante: '+', '.join(r[ci]),'No es rendimiento real'])
+ for h in(False,True):
+  for i in range(0,len(D),3):
+   l=D[i:i+3];e.append(('Balance (g)' if h else 'Balance (mol)',lambda l=l,h=h:ev(l,f,h)))
+ g=[sum(v[j]*bq(m)for m,v in D)for j in range(4)];e+=at('Balance de masa',['Inicial: %.5g g'%g[0],'Consumida: %.5g g'%g[1],'Producida: %.5g g'%g[2],'Final total: %.5g g'%g[3],'Sobrante reactivos: %.5g g'%(g[0]-g[1]),'Diferencia balance: %.4g g'%(g[3]-g[0]),'Excluye catalizador/disolvente.']);e+=at(eX,['Temperatura: %.4g K'%H[aJ],'Presion: %.4g bar'%H['P'],fu%H['pH'],eZ+H[dt],eV+H[dp],'Registradas; sin modelo de efecto P/pH.']);d=r.get(eL,{});a,b,s,A=[d.get(k)for k in(ce,cf,'ea','A')];q=a is None and b is None and bool(r.get(bj))
+ if q:a,b=cm(r,H[aJ])
+ Q=[fm%H[aJ]]
+ if q:
+  Q+=['Gas ideal; referencia 1 bar.','NIST 298 K; aprox. 250-350 K.','NASA7: polinomios segun temperatura.']
+  if a is not None and b is None:Q+=[fq%a,'dS0 ausente: sin dG0 ni K.']
+  if b is not None and a is None:Q+=[fr%b,'dH0 ausente: sin dG0 ni K.']
+ if a is not None and b is not None:
+  t,w,u=ex(H[aJ],a,b,s,A);Q+=[fq%a,fr%b,'dG0: %.4g kJ/mol'%t,'log10 K: %.4g'%w]
+  if u is not None:Q+=['log10 k: %.4g'%u]
+  Q+=['Datos publicos.' if q else 'Datos usuario; dH/dS constantes.']
+ else:Q+=['Faltan datos.','Busca datos o edita.']
+ if s is not None:Q+=['Ea: %.4g kJ/mol'%s]
+ if A is not None:Q+=['Factor A: %.4g'%A]
+ e+=at('Energia y cinetica',Q)
+ if a is not None and b is not None:e.append(('Diagrama energia',lambda:dO(t)))
+ if r.get(bj):
+  o=[]
+  for n,c,x,p in r[bj]:
+   o.append(n+': '+(p[bw]+Z+p[G]if p else 'sin datos'))
+   if p:o.append(' / '.join(p[bv])if isinstance(p[bv],list)else p[bv])
+  e+=at('Fuentes energia',o)
+ e+=at(fo,[(fb if r.get(dq)else fj)if r[bu]!=dl else fn,'Viabilidad no demostrada.','Sin rendimiento ni selectividad.','Conversion introducida: %.1f%%'%(100*f)]);return e
+def cz(m):
+ a=m[L];v=ah(m);B=[]
+ def nb(i,s,o=1):return[j for j,b in v[i]if b==o and a[j][0]==s]
+ for i,(s,*_)in enumerate(a):
+  if s==W:
+   d=nb(i,ab,2)
+   if d:
+    if nb(i,W)or nb(i,M):
+     for o in nb(i,ab):
+      for h in nb(o,M):B.append(('Acido',i,o,h))
+      for c in nb(o,W):
+       if c!=i:B.append(('Ester',i,o,c))
+    if all(a[j][0]in(W,M)for j,b in v[i]if j!=d[0]):
+     B.append((eU,i,d[0]))
+   for j in nb(i,W,2):
+    if j>i:B.append((dj,i,j))
+  elif s==ab:
+   for c in nb(i,W):
+    if all(b==1 for j,b in v[c]):
+     for h in nb(i,M):B.append((eP,i,c,h))
+ return B
+def ey(I,e,c):
+ m=bC(I);a=m[L];b=m[aK];d={tuple(sorted(q))for q in e};b=[(i,j,o)for i,j,o in b if tuple(sorted((i,j)))not in d];b+=c;m=aR('Transformacion',a,b)
+ if ao(m)!=cd:raise ValueError('Valencia no valida')
+ p=aC([(q,1)for q in cX(m)])
+ if ap(I)!=ap(p)or aY(I,p):raise ValueError('Sin balance o cambios')
+ return p
+def cx(C,P=None):
+ w=aC([(r[V],r[aw])for r in C if r[ax]==bi and ao(r[V])==cd]);D=[(m,q,cz(m),aQ(m))for m,q in w];B=[]
+ def bF(U,d,a,b,g,e):
+  if P and P!=d:return
+  if len(B)>=8:return
+  I=[(a[0],1),(b[0],1)]
+  if a is b:return
+  if len(a[0][L])+len(b[0][L])>ck:return
+  try:p=ey(I,g,e)
+  except ValueError:return
+  if any(aY(I,r[ae])and aY(p,r[X])for r in B):return
+  c=min(a[1],b[1]);f=[z[0][G]for z in(a,b)if abs(z[1]-c)<1e-8];B.append({G:U,bu:d,ae:I,X:p,cg:c,ci:f,dr:'Grupo funcional; geometria inicial. Viabilidad no demostrada.',eM:[],dq:True})
+ for a in D:
+  n=len(a[0][L])
+  for b in D:
+   if a is b:continue
+   for g in a[2]:
+    k=g[0]
+    if k=='Acido':
+     _,c,o,h=g
+     for l in b[2]:
+      if l[0]==eP:
+       _,e,v,d=l;e+=n;d+=n;bF('Esterificacion funcional',cb,a,b,[(c,o),(e,d)],[(c,e,1),(o,d,1)])
+    elif k=='Ester' and b[3]==0:
+     _,c,o,v=g;f=b[0][L];u=next(i+n for i,t in enumerate(f)if t[0]==ab);s=next(i+n for i,t in enumerate(f)if t[0]==M);bF('Hidrolisis funcional',cc,a,b,[(c,o),(u,s)],[(c,u,1),(o,s,1)])
+    elif k in(dj,eU)and b[3]==3:
+     _,i,j=g;bF('Hidrogenacion C=C' if k==dj else 'Reduccion carbonilo',ca if k==dj else dn,a,b,[(i,j),(n,n+1)],[(i,j,1),(i,n,1),(j,n+1,1)])
+ return B
+aL=('7732185','124389','463790','1333740','74851','74840','64175','64197','141786','67561','79209','7782447','74828','50000','64186','75070','115071','74986','67630','67641','71238','123386','79094','107313','109944');bm=('H2O','CO2','','H2','C2H4','C2H6','C2H5OH','CH3COOH','','CH3OH','','O2','CH4','HCHO,formaldehy','','CH3CHO,ethanal','C3H6,propylene','C3H8','C3H8O,2propanol','','C3H8O,1propanol','','','','');cl='https://raw.githubusercontent.com/Cantera/cantera/v3.1.0/data/nasa_gas.yaml'
+def cJ(k):return 'https://webbook.nist.gov/cgi/cbook.cgi?ID=C'+aL[k]+'&Units=SI&Mask=1'
+def cr(a,c):
+ import requests;r=requests.get(a,timeout=12,headers={eO:ft})
+ try:
+  if r.status_code!=200:raise ValueError('HTTP '+str(r.status_code))
+  n=0
+  while True:
+   b=r.raw.read(1024)
+   if not b:break
+   n+=len(b)
+   if n>c:raise ValueError(fk)
+   yield b
+ finally:r.close()
+def dW(c):
+ E=b''
+ for b in c:
+  E+=b
+  while b'\n' in E:
+   a,E=E.split(b'\n',1);yield a.decode()
+  if len(E)>4096:raise ValueError('Linea grande')
+ if E:yield E.decode()
+def cG(e,k):
+ d=[];c=[];g={};E='';f=''
+ if 'model: NASA7' not in e:return None
+ for h in e.split('\n'):
+  s=h.strip()
+  if s.startswith('composition:'):
+   for z in s[s.find('{')+1:s.find('}')].split(','):
+    a,b=z.split(':');g[a.strip()]=int(b.strip())
+  elif s.startswith('temperature-ranges:'):d=json.loads(s[s.find('['):])
+  elif s.startswith('note:'):f=s[5:].strip()[:80]
+  elif s.startswith('- [')or E:
+   E+=(s[2:]if not E else s)
+   if ']' in E:c.append(json.loads(E));E=''
+ if g!=aO(aE(k))or len(d)!=len(c)+1 or not c or any(len(p)!=7 for p in c):return None
+ return{bw:eF,G:bm[k],'url':cl,'ranges':d,'poly':c,bv:f}
+def ee(e,d):
+ c={bm[k]:k for k in d if bm[k]};B={};k=None;a=''
+ for b in dW(e):
+  if b.startswith('- name:'):
+   if k is not None:
+    p=cG(a,k)
+    if p:B[k]=p
+   if len(B)==len(c):return B
+   k=c.get(b[7:].strip());a=''
+  elif k is not None:
+   a+=b+'\n'
+   if len(a)>4096:raise ValueError('Registro grande')
+ if k is not None:
+  p=cG(a,k)
+  if p:B[k]=p
+ return B
+def dF(s):
+ B='';d=False
+ for c in s:
+  if c=='<':d=True
+  elif c=='>':d=False
+  elif not d:B+=c
+ for a,b in(('&minus;','-'),('−','-'),('&nbsp;',Z),('&#160;',Z),('&Delta;',''),('&deg;',''),('&plusmn;',Z),('±',Z),('&#176;',''),('&#8722;','-')):
+  B=B.replace(a,b)
+ return B.strip()
+def eg(f):
+ E=b''
+ for g in f:
+  E+=g
+  while True:
+   a=E.find(b'<tr')
+   if a<0:E=E[-8:];break
+   c=E.find(b'</tr>',a)
+   if c<0:E=E[a:];break
+   e=E[a:c].decode();E=E[c+5:];d=[]
+   for b in e.replace('<th','<td').replace('</th>','</td>').split('<td')[1:]:
+    d.append(dF(b[b.find('>')+1:b.find('</td>')]))
+   yield d
+  if len(E)>12000:raise ValueError('Tabla grande')
+def eh(d,k):
+ p={bw:dm,G:aL[k],'url':cJ(k),'h':None,'s':None,bv:[]}
+ for c in eg(d):
+  if len(c)<3:continue
+  a=''.join(x.lower()for x in c[0]if x in 'fFhHsSgGaA');b=c[2].lower().replace(Z,'');key='h' if a=='fhgas' and b=='kj/mol' else('s' if a=='sgas' and b in('j/mol*k','j/mol·k','j/(mol*k)','j/mol/k')else None)
+  if key and p[key]is None:
+   try:v=float(c[1].split()[0])
+   except(ValueError,IndexError):continue
+   if abs(v)>100000:continue
+   p[key]=v;p[bv].append((c[4]if len(c)>4 else '')[:80])
+ return p if p['h']is not None or p['s']is not None else None
+def co(k):return fv+aL[k]+bZ
+def dB(k):
+ try:
+  p=bQ(co(k))
+  if p.get(bw)in(dm,eF)and p.get('id')==aL[k]:return p
+ except Exception:pass
+def eq(k,p):
+ p['id']=aL[k];p['phase']='gas';bf(co(k),p)
+def db(r,h=False,b=None):
+ d=set()
+ for m,c in r[ae]+r[X]:
+  k=aQ(m)
+  if k is not None:d.add(k)
+ D={k:dB(k)for k in d};S=[k for k in d if not D[k]or(D[k][bw]==dm and(D[k]['h']is None or D[k]['s']is None))];a=[]
+ if h and S:
+  for k in S:
+   if b:b(Y[k][0])
+   try:
+    p=eh(cr(cJ(k),220000),k)
+    if p:D[k]=p
+   except Exception:a.append(Y[k][0])
+   gc.collect()
+  e=[k for k in S if bm[k]and(not D[k]or D[k].get('h')is None or D[k].get('s')is None)]
+  if e:
+   try:
+    if b:b('NASA7 (complemento)')
+    g=ee(cr(cl,350000),e)
+    for k,p in g.items():D[k]=p
+   except Exception:a.append(eF)
+  for k in S:
+   if D[k]:
+    try:eq(k,D[k])
+    except Exception:a.append('SD '+Y[k][0])
+ r[bj]=[(m[G],c,f,D.get(aQ(m)))for f,O in((-1,r[ae]),(1,r[X]))for m,c in O];return a
+def eu(p,T):
+ if not p:return None,None
+ if p[bw]==dm:return(p.get('h'),p.get('s'))if 250<=T<=350 else(None,None)
+ x=p['ranges']
+ if not x[0]<=T<=x[-1]:return None,None
+ a=p['poly'][0 if len(x)==2 or T<=x[1]else 1];R=8.314462618;h=R*T*(a[0]+a[1]*T/2+a[2]*T**2/3+a[3]*T**3/4+a[4]*T**4/5+a[5]/T)/1000;s=R*(a[0]*math.log(T)+a[1]*T+a[2]*T**2/2+a[3]*T**3/3+a[4]*T**4/4+a[6]+math.log(101325/100000));return h,s
+def cm(r,T):
+ D=r.get(bj,[]);h=s=0.;e=f=bool(D)
+ for n,c,d,p in D:
+  a,b=eu(p,T)
+  if a is None:e=False
+  else:h+=d*c*a
+  if b is None:f=False
+  else:s+=d*c*b
+ return h if e else None,s if f else None
 def ejecutar():
- import wifi_v15 as ui
- mount();rows=[];results=[];selected=None
- cond={'T':298.15,'P':1.,'pH':7.,'solvent':'No definido','catalyst':'No definido'}
- def msg(t,*lines):pages(ui,block(t,lines))
- def num(title,lo,hi):
-  s=ui.keyboard(title,False)
+ import wifi_v15 as ui;ed();C=[];H={aJ:298.15,'P':1.,'pH':7.,dt:ff,dp:ff}
+ def J(t,*Q):cQ(ui,at(t,Q))
+ def aT(a,c,b):
+  s=ui.keyboard(a,False)
   if s is None or s=='':return None
   x=float(s.replace(',','.'))
-  if not lo<=x<=hi:raise ValueError('Valor fuera de rango')
+  if not c<=x<=b:raise ValueError('Valor fuera de rango')
   return x
- def select_mol():
-  j=ui.choose('ORIGEN',['Biblioteca compartida SD','Modelos locales','Volver'])
+ def er():
+  j=ui.choose('ORIGEN',[eS,'Modelos locales',do])
   if j==0:
-   allm=shared()
-   if not allm:raise ValueError('Guarda una molecula en Mol V0.5')
+   a=es()
+   if not a:raise ValueError('Guarda en Mol 3D V0.5')
   elif j==1:
-   k=ui.choose('MOLECULAS',[t[0] for t in TEMPLATES])
-   return None if k is None else preset(k)
+   k=ui.choose(fd,[t[0]for t in Y]);return None if k is None else aE(k)
   else:return None
-  k=ui.choose('MOLECULAS',[m['name']+' '+formula(m) for m in allm])
-  return None if k is None else allm[k]
- def add():
-  m=select_mol()
+  k=ui.choose(fd,[m[G]+Z+af(m)for m in a]);return None if k is None else a[k]
+ def aN():
+  m=er()
   if m is None:return
-  roles=['Reactivo','Catalizador','Disolvente']
-  j=ui.choose('FUNCION',roles)
+  a=[bi,'Catalizador','Disolvente'];j=ui.choose('FUNCION',a)
   if j is None:return
-  x=num('Cantidad mol (ej. 1)',.000001,1000000)
+  x=aT(eT,.000001,1000000)
   if x is None:return
-  if len(rows)>=8:raise ValueError('Maximo 8 componentes')
-  rows.append({'mol':m,'role':roles[j],'mol_n':x})
- def reference(m):
-  ui.screen('Consultando PubChem...');p=online_reference(m)
-  msg('PUBCHEM | REFERENCIA',str(p.get('Title','')),'CID '+str(p.get('CID','')),'Formula '+p['MolecularFormula'],'Masa '+str(p.get('MolecularWeight',''))+' g/mol','No predice reacciones')
- def inspect_molecule(m,r=None):
+  if len(C)>=8:raise ValueError('Maximo 8 componentes')
+  C.append({V:m,ax:a[j],aw:x})
+ def cT(m):
+  ui.screen('Consultando PubChem...');p=ek(m);J('PUBCHEM | REFERENCIA',str(p.get('Title','')),'CID '+str(p.get('CID','')),'Formula '+p[fe],'Masa '+str(p.get('MolecularWeight',''))+' g/mol','No predice reaccion')
+ def dU(m,r=None):
   while True:
-   opts=['Ver 3D','Abrir Mol 3D','Guardar SD','Referencia PubChem']
-   if r is not None:opts.append('Datos de viabilidad')
-   opts.append('Consultar ficha molecular')
-   opts.append('Volver')
-   p=ui.choose(m['name'],opts)
-   if p is None or p==len(opts)-1:return
-   if p==0:viewer(m,ui)
-   elif p==1:launch_molecule(m,ui)
-   elif p==2:save_mol(m);msg('Guardada',formula(m))
-   elif p==3:reference(m)
-   elif p==4 and r is not None:msg('VIABILIDAD','Regla local compatible' if r['family']!='Manual' else 'Solo validacion estructural','Rendimiento real: sin datos','Selectividad: sin datos','Limitante: '+','.join(r['limit']))
-   elif p==len(opts)-2:msg('FICHA',m['name'],formula(m),'Masa molar %.3f g/mol'%molar_mass(m),status(m))
- def components():
+   a=[eG,eN,fc,fh]
+   if r is not None:a.append(fo)
+   a.append('Ficha molecular');a.append(do);p=ui.choose(m[G],a)
+   if p is None or p==len(a)-1:return
+   if p==0:be(m,ui)
+   elif p==1:cE(m,ui)
+   elif p==2:bt(m);J(eD,af(m))
+   elif p==3:cT(m)
+   elif p==4 and r is not None:J('VIABILIDAD',(fb if r.get(dq)else fj)if r[bu]!=dl else fn,'Rendimiento real: sin datos','Selectividad: sin datos','Limitante: '+','.join(r[ci]))
+   elif p==len(a)-2:J('FICHA',m[G],af(m),'Masa molar %.3f g/mol'%bq(m),ao(m),'Grupos: '+', '.join(sorted(set(g[0]for g in cz(m)))))
+ def dH():
   while True:
-   k=ui.choose('COMPONENTES',['Anadir componente']+[r['role'][:3]+' '+r['mol']['name'] for r in rows])
+   k=ui.choose('COMPONENTES',['Anadir componente']+[r[ax][:3]+Z+r[V][G]for r in C])
    if k is None:return
-   if k==0:add();continue
-   r=rows[k-1];m=r['mol'];msg('COMPONENTE',m['name'],formula(m),r['role'],'Cantidad %.4g mol'%r['mol_n'],'Masa %.4g g'%(r['mol_n']*molar_mass(m)));j=ui.choose(r['mol']['name'],['Ver 3D','Abrir Mol 3D','Cantidad mol','Quitar','Guardar SD','Referencia PubChem','Volver'])
-   if j==0:viewer(r['mol'],ui)
-   elif j==1:launch_molecule(r['mol'],ui)
+   if k==0:aN();continue
+   r=C[k-1];m=r[V];J('COMPONENTE',m[G],af(m),r[ax],'Cantidad %.4g mol'%r[aw],'Masa %.4g g'%(r[aw]*bq(m)));j=ui.choose(r[V][G],[eG,eN,eT,'Quitar',fc,fh,do])
+   if j==0:be(r[V],ui)
+   elif j==1:cE(r[V],ui)
    elif j==2:
-    x=num('Nueva cantidad mol',.000001,1000000)
-    if x is not None:r['mol_n']=x
-   elif j==3:rows.pop(k-1)
-   elif j==4:save_mol(r['mol']);msg('Guardada','Biblioteca compartida')
-   elif j==5:reference(r['mol'])
- def conditions():
-  keys=['T','P','pH','solvent','catalyst']
+    x=aT('Nueva cantidad mol',.000001,1000000)
+    if x is not None:r[aw]=x
+   elif j==3:C.pop(k-1)
+   elif j==4:bt(r[V]);J(eD,eS)
+   elif j==5:cT(r[V])
+ def ct():
+  a=[aJ,'P','pH',dt,dp]
   while True:
-   msg('CONDICIONES','T: %.4g K'%cond['T'],'P: %.4g bar'%cond['P'],'pH: %.4g'%cond['pH'],'Disolvente: '+cond['solvent'],'Catalizador: '+cond['catalyst'])
-   k=ui.choose('EDITAR CONDICIONES',['Cambiar temperatura','Cambiar presion','Cambiar pH','Cambiar disolvente','Cambiar catalizador'])
+   J('CONDICIONES',fm%H[aJ],'P: %.4g bar'%H['P'],fu%H['pH'],eZ+H[dt],eV+H[dp]);k=ui.choose('EDITAR CONDICIONES',['Cambiar temperatura','Cambiar presion','Cambiar pH','Cambiar disolvente','Cambiar catalizador'])
    if k is None:return
    if k<3:
-    x=num(keys[k],(1,.00001,0)[k],(5000,10000,14)[k])
-    if x is not None:cond[keys[k]]=x
+    x=aT(a[k],(1,.00001,0)[k],(5000,10000,14)[k])
+    if x is not None:H[a[k]]=x
    else:
-    x=ui.keyboard(keys[k],False)
-    if x:cond[keys[k]]=x
- def energy(r):
-  d=r.setdefault('thermo',{'dh':None,'ds':None,'ea':None,'A':None})
+    x=ui.keyboard(a[k],False)
+    if x:H[a[k]]=x
+ def dN(r):
+  d=r.setdefault(eL,{})
+  for k in(ce,cf,'ea','A'):d.setdefault(k,None)
   while True:
-   msg('DATOS DE ENERGIA','dH0 kJ/mol: '+str(d['dh']),'dS0 J/(mol K): '+str(d['ds']),'Ea kJ/mol: '+str(d['ea']),'A: '+str(d['A']),'Datos de usuario, no calculados.')
-   p=ui.choose('EDITAR ENERGIA',['Introducir dH','Introducir dS','Introducir Ea','Introducir A'])
+   J('DATOS DE ENERGIA','dH0 kJ/mol: '+str(d[ce]),'dS0 J/(mol K): '+str(d[cf]),'Ea kJ/mol: '+str(d['ea']),'A: '+str(d['A']),'Datos de usuario.');p=ui.choose('EDITAR ENERGIA',['Introducir dH','Introducir dS','Introducir Ea','Introducir A'])
    if p is None:return
-   k=('dh','ds','ea','A')[p];x=num(k,1e-20 if p==3 else (0 if p==2 else -1e8),1e12)
+   k=(ce,cf,'ea','A')[p];x=aT(k,1e-20 if p==3 else(0 if p==2 else-1e8),1e12)
    if x is not None:d[k]=x
- def detail(r):
-  def report():pages(ui,report_pages(r,rows,cond))
-  report()
+ def bD(r):
+  def aF():cQ(ui,ep(r,C,H))
+  if not r.get(bj):db(r)
+  aF()
   while True:
-   n=ui.choose('ACCIONES DE REACCION',['Consultar resultados','Abrir productos','Abrir reactivos','Cambiar conversion','Editar datos energia','Etapas globales (3D)','Guardar reaccion','Encadenar producto','Editar condiciones'])
+   n=ui.choose('ACCIONES DE REACCION',['Resultados','Abrir productos','Abrir reactivos','Cambiar conversion','Editar energia','Etapas 3D','Guardar reaccion','Encadenar producto','Editar condiciones','Buscar termodinamica'])
    if n is None:return
-   if n==0:report()
-   elif n in (1,2):
-    parts=r['right' if n==1 else 'left']
-    k=ui.choose('PRODUCTOS' if n==1 else 'REACTIVOS',[m['name'] for m,c in parts])
-    if k is not None:inspect_molecule(parts[k][0],r if n==1 else None)
+   if n==0:aF()
+   elif n in(1,2):
+    O=r[X if n==1 else ae];k=ui.choose(fg if n==1 else fi,[m[G]for m,c in O])
+    if k is not None:dU(O[k][0],r if n==1 else None)
    elif n==3:
-    f=num('Conversion supuesta % (0-100)',0,100)
-    if f is not None:r['conversion']=f/100;report()
-   elif n==4:energy(r);report()
+    f=aT('Conversion supuesta % (0-100)',0,100)
+    if f is not None:r[eJ]=f/100;aF()
+   elif n==4:dN(r);aF()
    elif n==5:
     j=ui.choose('ETAPAS (NO MECANISMO)',['Reactivos iniciales','Productos finales'])
-    if j is not None:viewer(combine(r['left'] if j==0 else r['right']),ui)
+    if j is not None:be(bC(r[ae]if j==0 else r[X]),ui)
    elif n==6:
-    write(fresh('r'),{'reaction':r,'conditions':cond,'components':rows});msg('Guardada','Historial microSD')
+    bf(bI('r'),{eK:r,eI:H,eH:C});J(eD,'Historial microSD')
    elif n==7:
-    j=ui.choose('ENCADENAR',[m['name'] for m,c in r['right']])
+    j=ui.choose('ENCADENAR',[m[G]for m,c in r[X]])
     if j is not None:
-     m,c=r['right'][j];q=r['extent']*c*r.get('conversion',1.)
-     if q<=0:msg('Sin producto','Conversion cero');continue
-     if ui.choose('Nueva etapa?',['Cancelar','Usar producto como reactivo'])==1:
-      save_mol(m);write(fresh('r'),{'reaction':r,'conditions':cond,'components':rows});rows[:]=[{'mol':m,'role':'Reactivo','mol_n':q}];return
-   elif n==8:conditions();report()
- def predict(directed=False):
-  family=None
-  if directed:
-   families=sorted(set(r[1] for r in RULES))
-   k=ui.choose('TIPO DE REACCION',families)
+     m,c=r[X][j];q=r[cg]*c*r.get(eJ,1.)
+     if q<=0:J('Sin producto','Conversion cero');continue
+     if ui.choose('Nueva etapa?',['Cancelar','Usar como reactivo'])==1:
+      bt(m);bf(bI('r'),{eK:r,eI:H,eH:C});C[:]=[{V:m,ax:bi,aw:q}];return
+   elif n==8:ct();aF()
+   elif n==9:
+    aA=db(r,True,lambda U:ui.screen('Buscando: '+U[:27]))
+    if all(v is not None for v in cm(r,H[aJ])):
+     d=r.setdefault(eL,{});d[ce]=None;d[cf]=None
+    J('DATOS TERMODINAMICOS','Cache microSD: '+str(sum(1 for n,c,ag,p in r[bj]if p))+' registros','Gas; sin rendimiento','Incidencias: '+(', '.join(aA)or 'ninguna'));aF()
+ def bN(d=False,bygroup=False):
+  P=None
+  if d:
+   c=sorted(set(r[1]for r in aM));k=ui.choose('TIPO DE REACCION',c)
    if k is None:return
-   family=families[k]
-  options=candidates(rows,family)
-  if not options:
-   hints=missing_rules(rows,family)
-   if hints:
-    k=ui.choose('FALTAN REACTIVOS',[x[0][0] for x in hints])
+   P=c[k]
+  a=cx(C,P)if bygroup else dC(C,P)
+  if not a and not bygroup:a=cx(C,P)
+  if not a:
+   b=[]if bygroup else ec(C,P)
+   if b:
+    k=ui.choose('FALTAN REACTIVOS',[x[0][0]for x in b])
     if k is not None:
-     r,missing=hints[k];l,p=rule_eq(r)
-     msg('REACTIVOS NECESARIOS',equation(l)+' => '+equation(p),*['Falta '+x for x in missing])
-   else:msg('Sin regla local','No implica reaccion imposible','Consulta catalogo o edicion')
+     r,S=b[k];l,p=bS(r);J('REACTIVOS NECESARIOS',az(l)+' => '+az(p),*['Falta '+x for x in S])
+   else:J('Sin regla local','No implica imposibilidad','Usa catalogo o manual')
    return
-  k=ui.choose('CANDIDATAS',[r['name']+' | regla' for r in options])
-  if k is not None:detail(options[k])
- def manual():
-  parts=[(r['mol'],1) for r in rows if r['role']=='Reactivo']
-  if not parts:raise ValueError('Anade reactivos')
-  orig=combine(parts);m=orig;stages=[orig]
+  k=ui.choose('CANDIDATAS',[r[G]+(' | grupo' if r.get(dq)else ' | regla')for r in a])
+  if k is not None:bD(a[k])
+ def dY():
+  O=[(r[V],1)for r in C if r[ax]==bi]
+  if not O:raise ValueError('Anade reactivos')
+  d=bC(O);m=d;b=[d]
   while True:
-   j=ui.choose('EDICION MANUAL',['Consultar valencias','Ver 3D','Cambiar enlace','Restaurar','Validar productos','Volver','Visor pasos manuales'])
+   j=ui.choose('EDICION MANUAL',['Consultar valencias',eG,'Cambiar enlace','Restaurar','Validar productos',do,'Visor pasos manuales'])
    if j is None or j==5:return
-   if j==0:msg('VALIDACION',status(m),formula(m))
-   elif j==1:viewer(m,ui)
+   if j==0:J('VALIDACION',ao(m),af(m))
+   elif j==1:be(m,ui)
    elif j==2:
-    labels=[str(i+1)+' '+a[0] for i,a in enumerate(m['atoms'])]
-    i=ui.choose('ATOMO 1',labels)
+    f=[str(i+1)+Z+a[0]for i,a in enumerate(m[L])];i=ui.choose('ATOMO 1',f)
     if i is None:continue
-    k=ui.choose('ATOMO 2',labels)
+    k=ui.choose('ATOMO 2',f)
     if k is None:continue
     o=ui.choose('ORDEN',['Romper','Simple','Doble','Triple'])
     if o is not None:
-     m=edit_bond(m,i,k,o)
-     if len(stages)<20:stages.append(m)
-   elif j==3:m=orig;stages=[orig]
+     m=dM(m,i,k,o)
+     if len(b)<20:b.append(m)
+   elif j==3:m=d;b=[d]
    elif j==6:
-    k=ui.choose('PASOS MANUALES',['Ver paso '+str(i) for i,v in enumerate(stages)])
-    if k is not None:viewer(stages[k],ui)
+    k=ui.choose('PASOS MANUALES',['Ver paso '+str(i)for i,v in enumerate(b)])
+    if k is not None:be(b[k],ui)
    elif j==4:
-    if status(m)!='Valencias completas':msg('No validado',status(m));continue
-    products=split(m)
-    right=grouped([(p,1) for p in products]);left=grouped(parts)
-    if tally(left)!=tally(right):raise ValueError('Balance incorrecto')
-    if same_species(left,right):
-     msg('Sin transformacion','Los reactivos siguen iguales','Cambia los enlaces o usa prediccion');continue
-    extent=min(sum(x['mol_n'] for x in rows if x['role']=='Reactivo' and same(x['mol'],a))/c for a,c in left)
-    detail({'name':'Transformacion manual','family':'Manual','left':left,'right':right,'extent':extent,'limit':['Modelo manual'],'note':'Valencias OK; viabilidad no demostrada','unused':[]})
- def history():
-  fs=sorted(f for f in os.listdir(ROOT) if f.startswith('r') and f.endswith('.json') and f[1:-5].isdigit())
-  if not fs:msg('Historial vacio');return
-  k=ui.choose('HISTORIAL',fs)
+    if ao(m)!=cd:J('No validado',ao(m));continue
+    h=cX(m);e=aC([(p,1)for p in h]);I=aC(O)
+    if ap(I)!=ap(e):raise ValueError(eR)
+    if aY(I,e):
+     J(fl,'Reactivos iguales','Edita enlaces o predice');continue
+    g=min(sum(x[aw]for x in C if x[ax]==bi and aH(x[V],a))/c for a,c in I);bD({G:'Transformacion manual',bu:dl,ae:I,X:e,cg:g,ci:['Modelo manual'],dr:'Valencias OK; viabilidad no demostrada',eM:[]})
+ def dT():
+  a=sorted(f for f in os.listdir(ar)if f.startswith('r')and f.endswith(bZ)and f[1:-5].isdigit())
+  if not a:J('Historial vacio');return
+  k=ui.choose('HISTORIAL',a)
   if k is not None:
-   v=read(fs[k]);r=v['reaction']
-   if r['family']=='Manual' and same_species(r['left'],r['right']):
-    msg('Sin transformacion','Historial previo sin cambios','No es una reaccion validada');return
-   cond.update(v['conditions']);rows[:]=v['components'];detail(r)
- def catalog():
-  families=sorted(set(r[1] for r in RULES))
-  k=ui.choose('CATALOGO',families)
+   v=bQ(a[k]);r=v[eK]
+   if r[bu]==dl and aY(r[ae],r[X]):
+    J(fl,'Historial sin cambios','Reaccion no validada');return
+   H.update(v[eI]);C[:]=v[eH];bD(r)
+ def dD():
+  a=sorted(set(r[1]for r in aM));k=ui.choose('CATALOGO',a)
   if k is None:return
-  rr=[r for r in RULES if r[1]==families[k]]
-  k=ui.choose('ECUACIONES LOCALES',[r[0] for r in rr])
+  b=[r for r in aM if r[1]==a[k]];k=ui.choose('ECUACIONES LOCALES',[r[0]for r in b])
   if k is None:return
-  r=rr[k];l,p=rule_eq(r)
-  msg(r[0],equation(l),'=> '+equation(p),*[str(c)+' '+m['name'] for m,c in l+p],r[4])
+  r=b[k];l,p=bS(r);J(r[0],az(l),'=> '+az(p),*[str(c)+Z+m[G]for m,c in l+p],r[4])
  while True:
-  j=ui.choose('REACCIONES V0.4',['Componentes (%d)'%len(rows),'Prediccion automatica','Elegir tipo reaccion','Manual: cambiar enlaces','Condiciones','Historial SD','Salir','Catalogo de reacciones'])
+  j=ui.choose('REACCIONES V0.5',['Componentes (%d)'%len(C),'Prediccion automatica','Elegir tipo reaccion','Manual: cambiar enlaces',eX,'Historial SD','Salir','Catalogo de reacciones','Por grupos funcionales'])
   if j is None or j==6:return True
   try:
-   if j==0:components()
-   elif j==1:predict()
-   elif j==2:predict(True)
-   elif j==3:manual()
-   elif j==4:conditions()
-   elif j==5:history()
-   elif j==7:catalog()
-  except Exception as e:msg('Aviso',str(e))
+   if j==0:dH()
+   elif j==1:bN()
+   elif j==2:bN(True)
+   elif j==3:dY()
+   elif j==4:ct()
+   elif j==5:dT()
+   elif j==7:dD()
+   elif j==8:bN(bygroup=True)
+  except Exception as e:J('Aviso',str(e))
   gc.collect()
