@@ -1,4 +1,4 @@
-# Mareas V0.1.1 - M5Stack Core2. IHM y NOAA, cache microSD.
+# Mareas V0.2 - M5Stack Core2. IHM y NOAA, cache microSD.
 import M5,os,json,time,gc,math
 ROOT='/sd/Mareas'
 IHM='https://ideihm.covam.es/api-ihm/getmarea?'
@@ -15,7 +15,7 @@ MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septi
 # Cached fallback catalog: IDs checked against IHM getlist, 2026.
 IHM_PORTS='71:A Guarda|49:Algeciras|57:Arinaga GC|53:Arrecife|7:Aviles|32:Ayamonte|30:Baiona|47:Barbate|72:Bermeo|2:Bilbao|37:Bonanza|13:Burela|42:Cadiz|22:Camarinas|16:Carino|17:Cedeira|51:Ceuta|39:Chipiona|15:Cillero|46:Conil|20:A Coruna|8:Cudillero|41:El Puerto Santa Maria|18:Ferrol|23:Fisterra|12:Foz|44:Gallineras|6:Gijon|64:Granadilla Tenerife|33:Isla Canela|34:Isla Cristina|43:La Carraca|70:Langosteira|31:Lisboa Portugal|4:Llanes|63:Los Cristianos|61:Los Gigantes|21:Malpica|28:Marin|36:Mazagon|55:Morro Jable|9:Navia|1:Pasajes|58:Pasito Blanco GC|24:Portosin|62:Puerto de la Cruz|67:La Estaca El Hierro|56:Puerto de la Luz GC|59:Puerto de las Nieves|54:Puerto del Rosario|35:Punta Umbria|11:Ribadeo|5:Ribadesella|40:Rota|19:Sada Fontan|14:San Cibrao|45:Sancti Petri|65:San Sebastian Gomera|3:Santander|25:Santa Uxia de Ribeira|27:Sanxenxo|38:Sevilla|50:Sotogrande|66:Santa Cruz La Palma|60:Santa Cruz Tenerife|52:Tanger Marruecos|10:Tapia|48:Tarifa|29:Vigo|26:Vilagarcia'
 # NOAA known station identifiers; live validation uses official predictions endpoint.
-NOAA_PORTS='9414290:San Francisco CA|8518750:The Battery New York|8443970:Boston MA|9447130:Seattle WA|1612340:Honolulu HI|9410170:San Diego CA|8724580:Key West FL|8665530:Charleston SC|8771450:Galveston TX|9455920:Anchorage AK'
+NOAA_PORTS='9414290:San Francisco CA|8518750:The Battery New York|8443970:Boston MA|9447130:Seattle WA|1612340:Honolulu HI|9410170:San Diego CA|8724580:Key West FL|8665530:Charleston SC|8771450:Galveston TX|9455920:Anchorage AK|9755371:San Juan Puerto Rico|1630000:Apra Harbor Guam|1631428:Pago Bay Guam|1633227:Tanapag Saipan|1770000:Pago Pago Samoa|1820000:Kwajalein Marshall|1890000:Wake Island|1619910:Midway|8638610:Sewells Point Norfolk|TPT2623:Saipan Harbor|TPT2625:Tinian|TPT2627:Rota Islas Marianas'
 CANARY=(53,54,55,56,57,58,59,60,61,62,63,64,65,66,67)
 def ascii_text(s):
     out=''
@@ -29,7 +29,10 @@ def ports(s,provider):
     return [[provider]+r.split(':',1) for r in s.split('|')]
 def ident(s,provider):
     s=str(s)
-    if not s.isdigit() or not (1<=len(s)<=4 if provider=='IHM' else len(s)==7):raise ValueError('ID de puerto no valido')
+    if provider=='IHM':ok=s.isdigit() and 1<=len(s)<=4
+    elif provider=='NOAA':ok=len(s)==7 and all(c in '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ' for c in s)
+    else:ok=False
+    if not ok:raise ValueError('ID de puerto no valido')
     return s
 def leap(y):return y%4==0 and (y%100!=0 or y%400==0)
 def days(y,m):
@@ -171,6 +174,96 @@ def config(sd):
             if p[0] in ('IHM','NOAA') and isinstance(p[2],str):return p
         except Exception:pass
     return ['IHM','56','Puerto de la Luz GC']
+# Times relative to the beginning of the selected UTC month, in minutes.
+def timeline(current,prev=None,nxt=None):
+    if not current:return []
+    k=current['month'];y=int(k[:4]);m=int(k[4:])
+    out=[];py,pm=change_month(y,m,-1)
+    for d,off,lim in ((prev,-days(py,pm)*1440 if prev else 0,2),
+                      (current,0,0),(nxt,days(y,m)*1440,0)):
+        if not d:continue
+        if d['source']!=current['source'] or d['id']!=current['id'] or d['datum']!=current['datum']:continue
+        rows=d['rows']
+        if lim>0:rows=rows[-lim:]
+        elif lim<0:rows=rows[:-lim]
+        for day,t,h,kind in rows:out.append(((day-1)*1440+t+off,h,kind))
+    return sorted(out)
+def validseg(a,b):
+    return 0<b[0]-a[0]<=1200 and a[2]!=b[2] and ((a[2]=='H')==(a[1]>=b[1]))
+def height_at(rows,t):
+    for i,a in enumerate(rows):
+        if a[0]==t:return a[1]
+        if i+1<len(rows):
+            b=rows[i+1]
+            if a[0]<t<b[0]:
+                if not validseg(a,b):return None
+                f=(t-a[0])/(b[0]-a[0])
+                return a[1]+(b[1]-a[1])*(1-math.cos(math.pi*f))/2
+    return None
+def windows(rows,start,end,h):
+    # Analytic crossings of cosine interpolation. No gaps bridged.
+    out=[]
+    for i in range(len(rows)-1):
+        a,b=rows[i:i+2]
+        if not validseg(a,b) or b[0]<=start or a[0]>=end:continue
+        x,y=a[0],b[0];u,v=a[1],b[1]
+        if max(u,v)<h:continue
+        if min(u,v)<h:
+            q=max(-1.,min(1.,1-2*(h-u)/(v-u)))
+            cross=x+(y-x)*math.acos(q)/math.pi
+            if u<h:x=cross
+            else:y=cross
+        x=max(x,start);y=min(y,end)
+        if y<=x:continue
+        if out and abs(x-out[-1][1])<.00001:out[-1]=(out[-1][0],y)
+        else:out.append((x,y))
+    return out
+def coverage(rows,start,end):
+    n=0
+    for i in range(len(rows)-1):
+        a,b=rows[i:i+2]
+        if validseg(a,b):n+=max(0,min(end,b[0])-max(start,a[0]))
+    return min(end-start,n)
+def range_classes(gr):
+    # Relative monthly daily tidal range, not a lunar ephemeris.
+    vals=[]
+    for r in gr:
+        h,l=extrema(r);vals.append(h-l if h is not None and l is not None else None)
+    a=sorted(v for v in vals if v is not None)
+    if len(a)<7 or a[-1]-a[0]<.05:return vals,['--']*len(vals)
+    lo=a[(len(a)-1)//3];hi=a[2*(len(a)-1)//3]
+    if hi-lo<.005:return vals,['--']*len(vals)
+    return vals,[('--' if v is None else 'Viva' if v>=hi else 'Muerta' if v<=lo else 'Media') for v in vals]
+def stamp(t):
+    t=int(t);d=t//1440+1
+    return '%02d %s'%(d,htime(t%1440))
+def noaa_residual(port,y,m,day):
+    if port[0]!='NOAA':raise ValueError('Sin modelo residual compatible para IHM')
+    key=month_key(y,m)+'%02d'%day
+    q=NOAA+'begin_date='+key+'&end_date='+key+'&station='+ident(port[1],'NOAA')+'&datum=MLLW&time_zone=gmt&units=metric&format=json&application=M5Mareas'
+    # Hourly astronomical predictions vs matching timestamps of 6-min OFS.
+    ac=request(q+'&product=predictions&interval=h')
+    if 'error' in ac:raise ValueError(str(ac['error'].get('message','Sin marea')))
+    astro={}
+    for r in ac['predictions']:
+        if r['t'][:10]=='%04d-%02d-%02d'%(y,m,day):
+            v=float(r['v'])
+            if -30<=v<=30:astro[r['t']]=v
+    del ac;gc.collect()
+    fc=request(q+'&product=ofs_water_level')
+    if 'error' in fc:raise ValueError(str(fc['error'].get('message','Sin OFS')))
+    if str(fc.get('metadata',{}).get('id',''))!=port[1]:raise ValueError('Estacion OFS no verificada')
+    rows=[]
+    for r in fc['data']:
+        t=r['t']
+        if t in astro:
+            try:v=float(r['v'])
+            except (ValueError,TypeError):continue
+            if -30<=v<=30:rows.append([t[11:16],astro[t],v,v-astro[t]])
+    rows.sort()
+    if not rows:raise ValueError('No hay horas coincidentes')
+    return rows
+
 def ejecutar():
     import wifi_v15 as ui
     lcd=M5.Lcd
@@ -240,7 +333,7 @@ def ejecutar():
             if old is not None:data=old;origin='SD (sin actualizar)'
     def choose_port():
         nonlocal port,day,view
-        k=ui.choose('FUENTE DE MAREAS',['IHM Espana, Lisboa, Tanger','NOAA EE.UU.','NOAA: introducir ID','Actualizar catalogo IHM'])
+        k=ui.choose('FUENTE DE MAREAS',['IHM Espana, Lisboa, Tanger','NOAA America / Pacifico','NOAA: introducir ID','Actualizar catalogo IHM'])
         if k is None:return
         try:
             if k in (0,3):
@@ -251,9 +344,9 @@ def ejecutar():
                 if not isinstance(arr,list) or not arr:arr=ports(IHM_PORTS,'IHM')
             elif k==1:arr=ports(NOAA_PORTS,'NOAA')
             else:
-                q=ui.keyboard('ID NOAA (7 digitos)',False)
+                q=ui.keyboard('ID NOAA (7 caracteres)',False)
                 if q is None:return
-                q=ident(q,'NOAA')
+                q=ident(q.upper(),'NOAA')
                 n=ui.keyboard('Nombre del puerto',False)
                 if not n:return
                 arr=[['NOAA',q,ascii_text(n)[:50]]]
@@ -314,7 +407,7 @@ def ejecutar():
             # Exact times and millimetres are in the daily view.
         btn('< MES',8,65);btn('B MENU',85,150);btn('MES >',247,65)
     def daily():
-        header();txt('%02d/%02d  Pleamar / bajamar'%(day,m),8,42,WHITE)
+        header();txt('%02d/%02d  Pleamar / bajamar'%(day,m),8,42,WHITE);rect(245,39,67,16,BLUE);txt('CALC.',250,44,WHITE,BLUE)
         if not data:txt('Sin datos',8,84,GOLD)
         else:
             r=groups(data,y,m)[day-1]
@@ -381,8 +474,117 @@ def ejecutar():
             a,b,c=shift_day(y,m,day,d)
             if 1900<=a<=2100:y,m,day=a,b,c;load()
         else:day=n
+    def flank(delta):
+        a,b=change_month(y,m,delta)
+        if not 1900<=a<=2100:return None
+        name=cache_name(port,a,b)
+        try:
+            if sd:return validate(cache_read(name),port,a,b)
+        except Exception:pass
+        try:
+            ui.screen('Buscando mes adyacente...')
+            r=download(port,a,b)
+            if sd:
+                try:cache_write(name,r)
+                except Exception:pass
+            return r
+        except Exception:return None
+    def series(start,end):
+        # Fetch bordering months only if needed; never extrapolate.
+        n=days(y,m)*1440
+        base=timeline(data)
+        if not base:return []
+        prev=flank(-1) if start<base[0][0] else None
+        nxt=flank(1) if end>base[-1][0] else None
+        return timeline(data,prev,nxt)
+    def query_height():
+        if not data:info('ALTURA',['No hay datos del mes']);return
+        q=ui.keyboard('Hora UTC HH:MM',False)
+        if q is None:return
+        try:
+            a,b=q.split(':');h=int(a);mi=int(b)
+            if not 0<=h<24 or not 0<=mi<60:raise ValueError('Hora UTC no valida')
+            t=(day-1)*1440+h*60+mi
+            r=series(t,t);v=height_at(r,t)
+            info('ALTURA ESTIMADA',[data['name'],'%02d/%02d/%04d %02d:%02d UTC'%(day,m,y,h,mi),
+                 'Altura: '+(fmt(v)+' m' if v is not None else 'N/D; faltan extremos validos'),data['datum'],'Interpolacion cosenoidal de marea astronomica. No nivel observado.'])
+        except Exception as e:info('HORA',[str(e)])
+    def threshold():
+        if not data:info('VENTANAS',['No hay datos del mes']);return
+        q=ui.keyboard('Altura minima (m)',False)
+        if q is None:return
+        try:
+            h=float(q.replace(',','.'))
+            if not -30<=h<=30:raise ValueError('Altura no valida')
+            k=ui.choose('PERIODO',['Dia seleccionado','Mes completo'])
+            if k is None:return
+            start=(day-1)*1440 if k==0 else 0
+            end=start+1440 if k==0 else days(y,m)*1440
+            r=series(start,end);w=windows(r,start,end,h)
+            lines=['Umbral: %.2f m | %s %04d'%(h,MONTHS[m-1],y),data['datum'],
+                   'UTC: dia hh:mm - dia hh:mm','Interpolado, no margen de seguridad']
+            for a,b in w:
+                a=int(math.ceil(a-1e-8));b=int(math.floor(b+1e-8))
+                if b<=a:continue
+                endstr=stamp(b) if b<days(y,m)*1440 else 'fin mes 24:00'
+                lines.append(stamp(a)+' - '+endstr+' (%dh%02d)'%((b-a)//60,(b-a)%60))
+            if len(lines)==4:lines.append('Sin ventana en tramos calculables.')
+            c=coverage(r,start,end)
+            if c<end-start:lines.append('AVISO: %.1f%% de periodo sin cobertura.'%(100*(1-c/(end-start))))
+            info('VENTANAS DE MAREA',lines)
+        except Exception as e:info('VENTANAS',[str(e)])
+    def several_days():
+        if not data:info('GRAFICA',['Sin datos']);return
+        k=ui.choose('PERIODO',['3 dias','7 dias'])
+        if k is None:return
+        count=(3,7)[k];start=(day-1)*1440
+        end=start+count*1440;r=series(start,end)
+        samples=[]
+        step=30
+        for t in range(start,end+1,step):samples.append((t,height_at(r,t)))
+        vals=[v for t,v in samples if v is not None]
+        lcd.fillScreen(BG);txt('MAREA ASTRONOMICA (m)',8,8,CYAN)
+        txt('%02d/%02d/%04d | %d dias UTC'%(day,m,y,count),8,26,MUTED)
+        if vals:
+            lo,hi=min(vals),max(vals);span=max(.1,hi-lo)
+            for i in range(5):
+                a=169-i*29;lcd.drawLine(37,a,310,a,PANEL);txt('%.1f'%(lo+span*i/4),2,a-4,MUTED)
+            prev=None
+            for t,v in samples:
+                if v is None:prev=None;continue
+                x=37+int(273*(t-start)/(end-start));a=169-int(116*(v-lo)/span)
+                if prev:lcd.drawLine(prev[0],prev[1],x,a,CYAN)
+                prev=(x,a)
+            for t,h,kind in r:
+                if start<=t<end:
+                    x=37+int(273*(t-start)/(end-start));a=169-int(116*(h-lo)/span)
+                    if 35<=a<=169:lcd.fillCircle(x,a,2,GOLD if kind=='H' else CYAN)
+            for t in range(start,end,1440):
+                txt(str(t//1440+1-(days(y,m) if t>=days(y,m)*1440 else 0)),37+int(273*(t-start)/(end-start)),176,MUTED)
+        else:txt('Sin tramos validos',8,90,GOLD)
+        txt('Interpolada | cobertura %.0f%%'%(100*coverage(r,start,end)/(end-start)),8,190,MUTED);btn('B VOLVER',85,150)
+        while True:
+            x,a=nav()
+            if a>=205 and 80<=x<240:return
+    def spring_neap():
+        if not data:info('VIVAS / MUERTAS',['Sin datos']);return
+        v,lab=range_classes(groups(data,y,m))
+        lines=['Clasificacion relativa del rango diario.','Tercio mayor: viva; menor: muerta.','No calcula fase lunar ni coeficiente.','Dia      Rango m       Tipo']
+        for i in range(len(v)):lines.append('%02d       %7s       %s'%(i+1,fmt(v[i]),lab[i]))
+        info('AMPLITUD DEL MES',lines)
+    def residual():
+        if port[0]!='NOAA':
+            info('RESIDUO METEOROLOGICO',['No hay modelo de nivel total compatible con el datum IHM integrado.','No se estima el residuo a partir de viento o presion solamente.','Consulta Puertos del Estado / PORTUS.']);return
+        ui.screen('Consultando NOAA OFS...')
+        try:
+            rows=noaa_residual(port,y,m,day)
+            lines=['%02d/%02d/%04d UTC, MLLW'%(day,m,y),'NOAA: OFS menos astro, ambos MLLW.','Hora   Astro  Total  Difer. (m)']
+            for t,h,v,r in rows:lines.append('%s %6.2f %6.2f %+6.2f'%(t,h,v,r))
+            lines+=['Max dif.: %+.2f m'%max(r[3] for r in rows),'Min dif.: %+.2f m'%min(r[3] for r in rows),'Diferencia de modelo; no es residuo medido.','Solo horas disponibles; OFS puede incluir nowcast y forecast.']
+            info('NIVEL TOTAL / RESIDUO',lines)
+        except Exception as e:info('OFS NO DISPONIBLE',[str(e),'No se inventan datos.'])
     def source_info():
-        lines=['Marea astronomica, sin efecto meteorologico.','Horas base UTC. Calendario por dia UTC.','P = pleamar (dorado), B = bajamar (azul).','Local: hora oficial Espana/Lisboa; un dia distinto se indica antes de la hora.','Tanger y NOAA: UTC solamente.','Alturas en metros, datum de cada fuente. No mezclar referencias verticales.','IHM: Anuario; NOAA: MLLW.','La grafica diaria interpola extremos, no es nivel real medido.','No sustituye cartas, mareografo ni boletines oficiales para maniobras.','SD: /sd/Mareas. Usa Gestor SD para borrar meses.','IHM: catalogo oficial, no incluye todos los puertos mediterraneos.','NOAA: puertos seleccionados o ID de estacion.']
+        lines=['Marea astronomica, sin efecto meteorologico.','Horas base UTC. Calendario por dia UTC.','P = pleamar (dorado), B = bajamar (azul).','Local: hora oficial Espana/Lisboa; un dia distinto se indica antes de la hora.','Tanger y NOAA: UTC solamente.','Alturas en metros, datum de cada fuente. No mezclar referencias verticales.','IHM: Anuario; NOAA: MLLW.','La grafica diaria interpola extremos, no es nivel real medido.','No sustituye cartas, mareografo ni boletines oficiales para maniobras.','SD: /sd/Mareas. Usa Gestor SD para borrar meses.','IHM: catalogo oficial, no incluye todos los puertos mediterraneos.','NOAA: puertos seleccionados o ID de estacion.','Ventanas: umbral de marea astronomica; no incluyen el residuo.','Vivas/muertas: terciles relativos de amplitud del mes.','OFS: diferencia entre nivel total y marea astronomica NOAA, si disponible.']
         if data:lines.insert(0,data['datum'])
         if err:lines.insert(0,'Ultimo aviso: '+err)
         info('FUENTE Y REFERENCIAS',lines)
@@ -404,7 +606,7 @@ def ejecutar():
             elif view==1 or view==2:view=0
             elif view==3:view=1
             else:
-                k=ui.choose('MAREAS V0.1.1',['Cambiar puerto','Elegir mes y ano','Actualizar / descargar','Grafica mensual','Ver dia','Fuente / ayuda','Salir'])
+                k=ui.choose('MAREAS V0.2',['Cambiar puerto','Elegir mes y ano','Actualizar / descargar','Grafica mensual','Ver dia','Fuente / ayuda','Salir','Altura a una hora','Ventanas de marea','Grafica 3 / 7 dias','Vivas / muertas','Nivel total / residuo'])
                 if k is None:continue
                 if k==0:choose_port()
                 elif k==1:choose_month()
@@ -413,11 +615,24 @@ def ejecutar():
                 elif k==4:view=1
                 elif k==5:source_info()
                 elif k==6:return
+                elif k==7:query_height()
+                elif k==8:threshold()
+                elif k==9:several_days()
+                elif k==10:spring_neap()
+                elif k==11:residual()
         elif view==0 and data and 55<=a<199 and 5<=x<313:
             n=(a-55)//24*7+(x-5)//44-weekday(y,m,1)+1
             if 1<=n<=days(y,m):day=n;view=1
         elif view==1:
-            if data and len(groups(data,y,m)[day-1])>6:
+            if a<57 and x>=240:
+                k=ui.choose('HERRAMIENTAS DEL DIA',['Altura a una hora','Ventanas de marea','Grafica 3 / 7 dias','Vivas / muertas','Nivel total / residuo','Grafica diaria'])
+                if k==0:query_height()
+                elif k==1:threshold()
+                elif k==2:several_days()
+                elif k==3:spring_neap()
+                elif k==4:residual()
+                elif k==5:view=3
+            elif data and len(groups(data,y,m)[day-1])>6:
                 info('TODOS LOS EXTREMOS',[htime(t)+' '+('Pleamar' if k=='H' else 'Bajamar')+' '+fmt(h)+' m' for d,t,h,k in groups(data,y,m)[day-1]])
             else:view=3
         elif view==2 and data and 37<=x<312 and 60<=a<189:

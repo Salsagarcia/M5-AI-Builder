@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 64,
+  "revision": 65,
   "applications": [
     {
       "name": "prueba_github",
@@ -193,10 +193,10 @@
     },
     {
       "name": "m5_mareas_core2",
-      "version": "0.1.1",
+      "version": "0.2",
       "path": "apps/m5_mareas_core2.py",
-      "sha256": "a58d5e2cb12d973dac7de3604fbcbd1815c7311dd356b684e7d3f523c4a1c51f",
-      "bytes": 20289
+      "sha256": "713ab51555a004f6e633aa3822bc5abcfc3e9f0d9538207fa5e77d2521a09517",
+      "bytes": 31377
     }
   ]
 }
