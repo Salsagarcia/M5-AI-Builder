@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 62,
+  "revision": 63,
   "applications": [
     {
       "name": "prueba_github",
@@ -190,6 +190,13 @@
       "path": "apps/m5_gestor_sd_core2.py",
       "sha256": "135ba10e2230c8c1068292b29b55d7d2459566e20dbf60d9c2d38bb5b140509f",
       "bytes": 26684
+    },
+    {
+      "name": "m5_mareas_core2",
+      "version": "0.1",
+      "path": "apps/m5_mareas_core2.py",
+      "sha256": "9c7c1f987787049f21c844be2c7218cb898b614484fb5111116066e736d931f4",
+      "bytes": 20286
     }
   ]
 }
