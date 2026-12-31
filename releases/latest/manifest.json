@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "revision": 61,
+  "revision": 62,
   "applications": [
     {
       "name": "prueba_github",
@@ -123,10 +123,10 @@
     },
     {
       "name": "m5_weather_core2",
-      "version": "0.2",
+      "version": "0.3",
       "path": "apps/m5_weather_core2.py",
-      "sha256": "59a64492ddbfcd21568bcdacb2ba0c89045168df1a4f329e1def21f850a342cf",
-      "bytes": 13899
+      "sha256": "c4a084aa48bd8694c0d5508a5dac00667e476f5ace0c62ef60e6e8a08874a27a",
+      "bytes": 22992
     },
     {
       "name": "m5_rps_battle_core2",
