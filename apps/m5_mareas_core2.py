@@ -1,4 +1,4 @@
-# Mareas V0.1 - M5Stack Core2. IHM y NOAA, cache microSD.
+# Mareas V0.1.1 - M5Stack Core2. IHM y NOAA, cache microSD.
 import M5,os,json,time,gc,math
 ROOT='/sd/Mareas'
 IHM='https://ideihm.covam.es/api-ihm/getmarea?'
@@ -26,7 +26,7 @@ def ascii_text(s):
         out+=b[i] if i>=0 else (c if 32<=ord(c)<127 else '?')
     return out
 def ports(s,provider):
-    return [[provider,*r.split(':',1)] for r in s.split('|')]
+    return [[provider]+r.split(':',1) for r in s.split('|')]
 def ident(s,provider):
     s=str(s)
     if not s.isdigit() or not (1<=len(s)<=4 if provider=='IHM' else len(s)==7):raise ValueError('ID de puerto no valido')
@@ -404,7 +404,7 @@ def ejecutar():
             elif view==1 or view==2:view=0
             elif view==3:view=1
             else:
-                k=ui.choose('MAREAS V0.1',['Cambiar puerto','Elegir mes y ano','Actualizar / descargar','Grafica mensual','Ver dia','Fuente / ayuda','Salir'])
+                k=ui.choose('MAREAS V0.1.1',['Cambiar puerto','Elegir mes y ano','Actualizar / descargar','Grafica mensual','Ver dia','Fuente / ayuda','Salir'])
                 if k is None:continue
                 if k==0:choose_port()
                 elif k==1:choose_month()
